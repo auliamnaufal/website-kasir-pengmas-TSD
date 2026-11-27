@@ -56,6 +56,7 @@ class PiutangTest extends TestCase
 
         return $this->actingAs($this->kasir())->postJson(route('kasir.prosespembayaran'), [
             'payment_method' => 'Pembayaran Potong Gaji',
+            'owner_type' => 'anggota',
             'user_id' => $anggota->user_id,
             'products' => [
                 ['id' => $product->product_id, 'quantity' => $qty, 'price' => $price],
@@ -152,6 +153,7 @@ class PiutangTest extends TestCase
 
         $this->actingAs($kasir)->postJson(route('kasir.prosespembayaran'), [
             'payment_method' => 'Pembayaran Potong Gaji',
+            'owner_type' => 'anggota',
             'user_id' => $anggota->user_id,
             'products' => [['id' => $product->product_id, 'quantity' => 1, 'price' => 50000]],
         ])->assertOk();

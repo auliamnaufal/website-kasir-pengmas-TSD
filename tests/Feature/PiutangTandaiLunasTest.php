@@ -34,29 +34,28 @@ class PiutangTandaiLunasTest extends TestCase
         ], $overrides));
     }
 
-    public function test_admin_can_mark_a_piutang_as_lunas(): void
+    public function test_individual_tagihan_rows_cannot_be_settled_one_by_one(): void
     {
         $admin = $this->user('admin');
-        $anggota = $this->user('anggota');
-        $piutang = $this->piutang($anggota);
+        $piutang = $this->piutang($this->user('anggota'));
 
         $response = $this->actingAs($admin)->put(route('piutang.tandai-lunas', $piutang));
 
-        $response->assertRedirect();
+        $response->assertSessionHasErrors('status');
         $piutang->refresh();
-        $this->assertSame('lunas', $piutang->status);
-        $this->assertNotNull($piutang->settled_at);
-        $this->assertSame($admin->user_id, $piutang->settled_by);
+        $this->assertSame('belum_lunas', $piutang->status);
+        $this->assertNull($piutang->settled_at);
     }
 
-    public function test_kasir_can_mark_a_piutang_as_lunas(): void
+    public function test_kasir_is_also_rejected_on_the_legacy_route(): void
     {
         $kasir = $this->user('kasir');
         $piutang = $this->piutang($this->user('anggota'));
 
-        $this->actingAs($kasir)->put(route('piutang.tandai-lunas', $piutang))->assertRedirect();
+        $this->actingAs($kasir)->put(route('piutang.tandai-lunas', $piutang))
+            ->assertSessionHasErrors('status');
 
-        $this->assertSame('lunas', $piutang->fresh()->status);
+        $this->assertSame('belum_lunas', $piutang->fresh()->status);
     }
 
     public function test_anggota_cannot_mark_a_piutang_as_lunas(): void
@@ -71,9 +70,6 @@ class PiutangTandaiLunasTest extends TestCase
 
     public function test_marking_an_already_lunas_piutang_is_rejected(): void
     {
-        // Decision: reject (422) rather than silently re-settle — settled_at/settled_by
-        // is an audit trail of the FIRST settlement (spec #3 story 18) and should not
-        // be overwritten by a later click.
         $admin = $this->user('admin');
         $piutang = $this->piutang($this->user('anggota'), [
             'status' => 'lunas',

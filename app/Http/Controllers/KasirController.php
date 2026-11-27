@@ -2,14 +2,19 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Bagian;
 use App\Models\Order;
 use App\Models\OrderDetail;
 use App\Models\Payment;
 use App\Models\Piutang;
 use App\Models\Product;
+use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\KasService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class KasirController extends Controller
 {
@@ -21,8 +26,8 @@ class KasirController extends Controller
         // Ensure that the search term is treated as a string for product_id comparison
         $products = Product::where('is_active', true)
             ->where(function ($query) use ($searchTerm) {
-                $query->where('product_name', 'LIKE', '%' . $searchTerm . '%')
-                    ->orWhereRaw("CAST(product_id AS CHAR) LIKE ?", ['%' . $searchTerm . '%']);
+                $query->where('product_name', 'LIKE', '%'.$searchTerm.'%')
+                    ->orWhereRaw('CAST(product_id AS CHAR) LIKE ?', ['%'.$searchTerm.'%']);
             })
             ->get();
 
@@ -30,156 +35,176 @@ class KasirController extends Controller
         return response()->json($products);
     }
 
-
-    public function prosesPembayaran(Request $request, AuditLogger $audit)
+    public function prosesPembayaran(Request $request, AuditLogger $audit, KasService $kas)
     {
-        $request->validate([
+        $data = $request->validate([
             'payment_method' => 'required|string|in:Pembayaran Tunai,Pembayaran QRIS,Pembayaran Potong Gaji',
+            'owner_type' => ['nullable', Rule::in(['anggota', 'bagian']), 'required_if:payment_method,Pembayaran Potong Gaji'],
             'user_id' => [
                 'nullable',
                 'integer',
-                'required_if:payment_method,Pembayaran Potong Gaji',
+                'required_if:owner_type,anggota',
                 Rule::exists('users', 'user_id')->where('is_active', true),
             ],
-            'products' => 'required|array',
-            'products.*.id' => ['required', 'string', Rule::exists('products', 'product_id')->where('is_active', true)],
+            'bagian_id' => [
+                'nullable',
+                'integer',
+                'required_if:owner_type,bagian',
+                Rule::exists('bagian', 'id')->where('is_active', true),
+            ],
+            'diminta_oleh' => ['nullable', 'string', 'max:100', 'required_if:owner_type,bagian'],
+            'products' => 'required|array|min:1',
+            'products.*.id' => ['required', 'distinct', Rule::exists('products', 'product_id')->where('is_active', true)],
             'products.*.quantity' => 'required|integer|min:1',
-            'products.*.price' => 'required|integer',
         ]);
 
-        // Get payment method and products from request
-        $paymentMethod = match ($request->input('payment_method')) {
+        $paymentMethod = match ($data['payment_method']) {
             'Pembayaran Tunai' => 'cash',
             'Pembayaran QRIS' => 'qris',
             'Pembayaran Potong Gaji' => 'potong_gaji',
         };
 
-        $userId = $request->input('user_id');
-        $products = $request->input('products');
+        $isPotongGaji = $paymentMethod === 'potong_gaji';
+        $ownerType = $isPotongGaji ? $data['owner_type'] : null;
+        $ownerId = $ownerType === 'anggota' ? (int) $data['user_id'] : ($ownerType === 'bagian' ? (int) $data['bagian_id'] : null);
+        $dimintaOleh = $ownerType === 'bagian' ? $data['diminta_oleh'] : null;
 
-        // Total is needed up front (before any writes) so a potong_gaji
-        // transaction can be blocked without creating the order/payment.
-        $totalAmount = 0;
-        foreach ($products as $product) {
-            $totalAmount += $product['quantity'] * $product['price'];
-        }
+        $result = DB::transaction(function () use ($data, $paymentMethod, $ownerType, $ownerId, $dimintaOleh, $audit, $kas) {
+            $ids = collect($data['products'])->pluck('id')->all();
+            $products = Product::whereIn('product_id', $ids)
+                ->lockForUpdate()
+                ->get()
+                ->keyBy(fn (Product $product) => (string) $product->product_id);
 
-        $period = null;
+            $lines = [];
+            $totalAmount = 0.0;
 
-        if ($paymentMethod === 'potong_gaji') {
-            $period = Piutang::periodFor(now());
-        }
+            foreach ($data['products'] as $line) {
+                $product = $products[(string) $line['id']] ?? null;
 
-        // Process each product (e.g., save the order to the database)
-
-        $order = Order::create([
-            'order_date' => now(),
-            'user_id' => $userId,
-            'created_by' => auth()->id(),
-        ]);
-
-        foreach ($products as $product) {
-            // Find the product by product_id
-            $idProduct = $product['id'];
-            $quantityProduct = $product['quantity'];
-            $priceProduct = $product['price'];
-
-            $existingProduct = Product::where('product_id', $idProduct)->first();
-
-            if ($existingProduct) {
-                // Subtract the purchased quantity from the current stock
-                $newStock = $existingProduct->quantity_in_stock - $quantityProduct;
-
-                // Update the stock only if the new stock is not negative
-                if ($newStock >= 0) {
-                    $existingProduct->update(['quantity_in_stock' => $newStock]);
-                } else {
-                    // Handle the case where stock would go negative
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Insufficient stock for product: ' . $existingProduct->product_name
-                    ], 400); // 400 Bad Request
+                if (! $product) {
+                    throw ValidationException::withMessages([
+                        'products' => 'Produk tidak ditemukan atau sudah tidak aktif.',
+                    ]);
                 }
-            } else {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Insufficient stock for product: ' . $existingProduct->product_name
-                ], 400);
+
+                $quantity = (int) $line['quantity'];
+
+                if ($product->quantity_in_stock < $quantity) {
+                    throw ValidationException::withMessages([
+                        'products' => 'Stok tidak cukup untuk produk: '.$product->product_name,
+                    ]);
+                }
+
+                $price = (float) $product->harga_jual;
+                $totalAmount += $quantity * $price;
+
+                $lines[] = [
+                    'product' => $product,
+                    'quantity' => $quantity,
+                    'unit_price' => $price,
+                ];
             }
 
-            $orderdetail = OrderDetail::create([
-                'order_id' => $order->order_id,
-                'product_id' => $idProduct,
-                'quantity' => $quantityProduct,
-                'unit_price' => $priceProduct,
+            $order = Order::create([
+                'order_date' => now(),
+                'user_id' => $ownerType === 'anggota' ? $ownerId : null,
+                'diminta_oleh' => $dimintaOleh,
+                'created_by' => auth()->id(),
             ]);
 
-            $orderDetails[] = [
-                'product_name' => $existingProduct->product_name,
-                'quantity' => $quantityProduct,
-                'unit_price' => $priceProduct,
-                'total_price' => $quantityProduct * $priceProduct,
-            ];
-        }
+            $orderDetails = [];
 
-        $payment = Payment::create([
-            'order_id' => $order->order_id,
-            'payment_date' => now(),
-            'payment_amount' => $totalAmount,
-            'payment_method' => $paymentMethod,
-            'created_by' => auth()->id(),
-        ]);
+            foreach ($lines as $line) {
+                $product = $line['product'];
 
-        $audit->record(
-            'pembayaran.dibuat',
-            'payments',
-            $payment->payment_id,
-            null,
-            [
+                $product->decrement('quantity_in_stock', $line['quantity']);
+
+                OrderDetail::create([
+                    'order_id' => $order->order_id,
+                    'product_id' => $product->product_id,
+                    'quantity' => $line['quantity'],
+                    'unit_price' => $line['unit_price'],
+                ]);
+
+                $orderDetails[] = [
+                    'product_name' => $product->product_name,
+                    'quantity' => $line['quantity'],
+                    'unit_price' => $line['unit_price'],
+                    'total_price' => $line['quantity'] * $line['unit_price'],
+                ];
+            }
+
+            $payment = Payment::create([
+                'order_id' => $order->order_id,
+                'payment_date' => now(),
+                'payment_amount' => $totalAmount,
+                'payment_method' => $paymentMethod,
+                'created_by' => auth()->id(),
+            ]);
+
+            $audit->record('pembayaran.dibuat', 'payments', $payment->payment_id, null, [
                 'order_id' => $order->order_id,
                 'payment_amount' => $totalAmount,
                 'payment_method' => $paymentMethod,
-            ],
-        );
-
-        if ($paymentMethod === 'potong_gaji') {
-            Piutang::create([
-                'user_id' => $userId,
-                'source_type' => 'pembelian',
-                'source_id' => $payment->payment_id,
-                'amount' => $totalAmount,
-                'status' => 'belum_lunas',
-                'period' => $period,
-                'created_by' => auth()->id(),
             ]);
-        }
 
-        $audit->record(
-            'penjualan.dibuat',
-            'orders',
-            $order->order_id,
-            null,
-            [
+            if ($paymentMethod === 'potong_gaji') {
+                Piutang::create([
+                    'user_id' => $ownerType === 'anggota' ? $ownerId : null,
+                    'bagian_id' => $ownerType === 'bagian' ? $ownerId : null,
+                    'source_type' => 'pembelian',
+                    'source_id' => $payment->payment_id,
+                    'amount' => $totalAmount,
+                    'status' => 'belum_lunas',
+                    'period' => Piutang::periodFor(now()),
+                    'created_by' => auth()->id(),
+                ]);
+            }
+
+            if ($paymentMethod === 'cash') {
+                $kas->catat('masuk', $totalAmount, 'penjualan', $payment->payment_id);
+            }
+
+            $audit->record('penjualan.dibuat', 'orders', $order->order_id, null, [
                 'order_id' => $order->order_id,
-                'user_id' => $userId,
+                'user_id' => $order->user_id,
+                'bagian_id' => $ownerType === 'bagian' ? $ownerId : null,
+                'diminta_oleh' => $dimintaOleh,
                 'payment_method' => $paymentMethod,
                 'total' => $totalAmount,
-            ],
-        );
+            ]);
+
+            $ownerLabel = match ($ownerType) {
+                'anggota' => User::find($ownerId)?->name,
+                'bagian' => Bagian::find($ownerId)?->nama,
+                default => null,
+            };
+
+            return [
+                'order' => $order,
+                'total' => $totalAmount,
+                'order_details' => $orderDetails,
+                'owner_label' => $ownerLabel,
+            ];
+        });
 
         $receiptData = [
             'store_name' => 'My Store Name',
             'store_address' => '123 Example St, City, Country',
-            'order_id' => $order->order_id,
-            'order_date' => $order->order_date,
+            'order_id' => $result['order']->order_id,
+            'order_date' => $result['order']->order_date,
             'payment_method' => $paymentMethod,
-            'total_amount' => $totalAmount,
-            'order_details' => $orderDetails,
+            'total_amount' => $result['total'],
+            'owner_type' => $ownerType,
+            'owner_label' => $result['owner_label'],
+            'diminta_oleh' => $dimintaOleh,
+            'order_details' => $result['order_details'],
         ];
 
-        // Return a JSON response indicating success
         return response()->json([
             'success' => true,
-            'receipt' => $receiptData,]);
+            'receipt' => $receiptData,
+        ]);
     }
 }

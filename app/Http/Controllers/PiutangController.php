@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\KreditAngsuran;
 use App\Models\PinjamanAngsuran;
 use App\Models\Piutang;
-use App\Services\AuditLogger;
 use App\Services\KreditService;
 use App\Services\PinjamanService;
 use Illuminate\Http\Request;
@@ -31,7 +30,7 @@ class PiutangController extends Controller
     // Piutang yang sudah lunas tidak bisa ditandai ulang: settled_at/settled_by adalah jejak
     // audit siapa & kapan pertama kali melunasi (spec #3 story 18), jadi direject (422)
     // alih-alih ditimpa diam-diam oleh klik kedua.
-    public function tandaiLunas(Piutang $piutang, PinjamanService $pinjamanService, KreditService $kreditService, AuditLogger $audit)
+    public function tandaiLunas(Piutang $piutang, PinjamanService $pinjamanService, KreditService $kreditService)
     {
         if ($piutang->status === 'lunas') {
             throw ValidationException::withMessages([
@@ -56,20 +55,11 @@ class PiutangController extends Controller
             return redirect()->back()->with('success', 'Piutang dan angsuran kredit berhasil ditandai lunas.');
         }
 
-        $before = $piutang->only(['status', 'settled_at', 'settled_by']);
-
-        $piutang->update([
-            'status' => 'lunas',
-            'settled_at' => now(),
-            'settled_by' => auth()->id(),
+        // Tagihan belanja/potong gaji dilunasi per pemilik+periode lewat
+        // TagihanService (method, kas, satu pelunasan untuk semua baris).
+        // Baris individual tidak boleh ditandai lunas di sini.
+        throw ValidationException::withMessages([
+            'status' => 'Gunakan halaman Tagihan untuk mencatat pelunasan per pemilik dan periode.',
         ]);
-
-        $audit->record('piutang.dilunasi', 'piutang', $piutang->id, $before, [
-            'status' => 'lunas',
-            'settled_at' => $piutang->settled_at?->toDateTimeString(),
-            'settled_by' => $piutang->settled_by,
-        ]);
-
-        return redirect()->back()->with('success', 'Piutang berhasil ditandai lunas.');
     }
 }

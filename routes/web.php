@@ -13,6 +13,8 @@ use App\Http\Controllers\PiutangController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\SimpananController;
 use App\Http\Controllers\SimpanPinjamController;
+use App\Http\Controllers\TagihanController;
+use App\Models\Bagian;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [AuthController::class, 'showLoginForm'])->name('login');
@@ -45,7 +47,9 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
                     'bagian' => $u->bagian?->nama,
                 ]);
 
-            return view('contents.kasir', compact('anggotaPotongGaji', 'periode'));
+            $bagianPotongGaji = Bagian::where('is_active', true)->orderBy('nama')->get();
+
+            return view('contents.kasir', compact('anggotaPotongGaji', 'bagianPotongGaji', 'periode'));
         })->name('kasir.index');
 
         Route::get('/search-products', [KasirController::class, 'search'])->name('kasir.search');
@@ -75,6 +79,12 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         Route::put('/piutang/{piutang}/tandai-lunas', [PiutangController::class, 'tandaiLunas'])->name('piutang.tandai-lunas');
 
         Route::get('/karyawan', [KaryawanController::class, 'index'])->name('karyawan.index');
+
+        // Tagihan: laporan per pemilik+periode, detail, dan pelunasan (spec §6.4–6.5).
+        Route::get('/tagihan', [TagihanController::class, 'index'])->name('tagihan.index');
+        Route::get('/tagihan/export', [TagihanController::class, 'export'])->name('tagihan.export');
+        Route::get('/tagihan/detail', [TagihanController::class, 'detail'])->name('tagihan.detail');
+        Route::post('/tagihan/pelunasan', [TagihanController::class, 'pelunasan'])->name('tagihan.pelunasan');
 
         // Unit Simpan Pinjam (P2 / issue #1)
         Route::get('/simpan-pinjam', [SimpanPinjamController::class, 'index'])->name('simpan-pinjam.index');
@@ -114,5 +124,7 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         Route::put('/bagian/{bagian}', [BagianController::class, 'update'])->name('bagian.update');
 
         Route::get('/audit', [AuditLogController::class, 'index'])->name('audit.index');
+
+        Route::post('/tagihan/penyesuaian', [TagihanController::class, 'penyesuaian'])->name('tagihan.penyesuaian');
     });
 });

@@ -113,11 +113,15 @@
                     </div>
                 </div>
 
-                <!-- Pilih pegawai (hanya untuk Potong Gaji) -->
+                <!-- Pilih pemilik tagihan (hanya untuk Potong Gaji) -->
                 <div class="mt-3 d-flex justify-content-end" id="pegawai-wrapper" style="display: none !important;">
-                    <div class="col-lg-4">
+                    <div class="col-lg-5">
                         <div class="form-group mb-1">
-                            <label for="pegawai-select">Anggota yang ditagih (potong gaji)</label>
+                            <label for="owner-type">Pemilik tagihan (potong gaji)</label>
+                            <select id="owner-type" class="form-select mb-1">
+                                <option value="anggota">Anggota</option>
+                                <option value="bagian">Bagian / kantor</option>
+                            </select>
                             <select id="pegawai-select" class="form-select">
                                 <option value="">-- Pilih anggota --</option>
                                 @foreach($anggotaPotongGaji as $p)
@@ -126,6 +130,15 @@
                                     </option>
                                 @endforeach
                             </select>
+                            <select id="bagian-select" class="form-select" style="display: none;">
+                                <option value="">-- Pilih bagian --</option>
+                                @foreach($bagianPotongGaji as $bagian)
+                                    <option value="{{ $bagian->id }}" data-nama="{{ $bagian->nama }}">
+                                        {{ $bagian->nama }}
+                                    </option>
+                                @endforeach
+                            </select>
+                            <input type="text" id="diminta-oleh" class="form-control mt-1" maxlength="100" placeholder="Diminta oleh (wajib untuk bagian)" style="display: none;">
                         </div>
                         <small class="text-muted" id="pegawai-sisa">Periode potong gaji: {{ $periode }}</small>
                     </div>
@@ -176,7 +189,7 @@
                     <div>
                         <h4 class="font-weight-bold text-end">Total Pembayaran: <span id="receiptTotal"></span></h5>
                         <h5 class="text-end">Metode Pembayaran: <span id="receiptPaymentMethod"></span></h6>
-                        <h6 class="text-end" id="receiptPegawaiRow" style="display: none;">Dipotong dari gaji: <span id="receiptPegawai"></span></h6>
+                        <h6 class="text-end" id="receiptPegawaiRow" style="display: none;">Pemilik tagihan: <span id="receiptPegawai"></span><span id="receiptDiminta"></span></h6>
                     </div>
                 </div>
                 <!-- Footer -->
@@ -250,7 +263,6 @@
 
             // Perbarui total pembayaran
             document.getElementById('total-payment').textContent = 'Rp ' + grandTotal.toLocaleString('id-ID');
-            updatePegawaiInfo(); // warna "sisa batas" ikut total terbaru
         }
 
         // Ambil elemen tombol dan dropdown
@@ -265,6 +277,9 @@
 
         const pegawaiWrapper = document.getElementById('pegawai-wrapper');
         const pegawaiSelect = document.getElementById('pegawai-select');
+        const bagianSelect = document.getElementById('bagian-select');
+        const ownerTypeSelect = document.getElementById('owner-type');
+        const dimintaOleh = document.getElementById('diminta-oleh');
         const pegawaiSisa = document.getElementById('pegawai-sisa');
         const periodeLabel = 'Periode potong gaji: {{ $periode }}';
 
@@ -272,35 +287,52 @@
             return paymentDropdown.textContent.trim() === 'Pembayaran Potong Gaji';
         }
 
-        function updatePegawaiInfo() {
-            const opt = pegawaiSelect.selectedOptions[0];
-            if (!opt || !opt.value) {
-                pegawaiSisa.textContent = periodeLabel;
-                pegawaiSisa.className = 'text-muted';
-            }
+        function isBagianOwner() {
+            return ownerTypeSelect.value === 'bagian';
+        }
+
+        function selectedOwner() {
+            return (isBagianOwner() ? bagianSelect : pegawaiSelect).selectedOptions[0] || null;
+        }
+
+        function updateOwnerUi() {
+            const bagian = isBagianOwner();
+            pegawaiSelect.style.display = bagian ? 'none' : '';
+            bagianSelect.style.display = bagian ? '' : 'none';
+            dimintaOleh.style.display = bagian ? '' : 'none';
+            pegawaiSisa.textContent = periodeLabel;
         }
 
         function setPaymentMethod(method) {
             paymentDropdown.textContent = method;
             pegawaiWrapper.style.setProperty('display', isPotongGaji() ? 'flex' : 'none', 'important');
-            updatePegawaiInfo();
+            updateOwnerUi();
             updatePaymentButtonState();
         }
 
         function updatePaymentButtonState() {
             let paymentMethodSelected = paymentDropdown.textContent.trim() !== 'Pilih Metode Pembayaran';
             let hasProducts = checkProductInTable();
-            let pegawaiOk = !isPotongGaji() || pegawaiSelect.value !== '';
+            const owner = selectedOwner();
+            let ownerOk = !isPotongGaji() || (
+                owner && owner.value !== '' && (!isBagianOwner() || dimintaOleh.value.trim() !== '')
+            );
 
             // Aktifkan tombol hanya jika metode pembayaran dipilih, ada produk di tabel,
-            // dan (untuk potong gaji) pegawai sudah dipilih
-            processPaymentBtn.disabled = !(paymentMethodSelected && hasProducts && pegawaiOk);
+            // dan (untuk potong gaji) pemilik tagihan sudah lengkap.
+            processPaymentBtn.disabled = !(paymentMethodSelected && hasProducts && ownerOk);
         }
 
-        pegawaiSelect.addEventListener('change', function () {
-            updatePegawaiInfo();
+        ownerTypeSelect.addEventListener('change', function () {
+            pegawaiSelect.value = '';
+            bagianSelect.value = '';
+            updateOwnerUi();
             updatePaymentButtonState();
         });
+
+        pegawaiSelect.addEventListener('change', updatePaymentButtonState);
+        bagianSelect.addEventListener('change', updatePaymentButtonState);
+        dimintaOleh.addEventListener('input', updatePaymentButtonState);
 
         document.addEventListener('input', function(event) {
             if (event.target.classList.contains('quantity-input')) {
@@ -352,9 +384,13 @@
             document.getElementById('receiptTotal').textContent = totalPayment;
 
             const potongGaji = isPotongGaji();
-            const pegawaiOpt = pegawaiSelect.selectedOptions[0];
+            const pegawaiOpt = selectedOwner();
             document.getElementById('receiptPegawaiRow').style.display = potongGaji ? '' : 'none';
             document.getElementById('receiptPegawai').textContent = potongGaji && pegawaiOpt ? pegawaiOpt.dataset.nama : '';
+            document.getElementById('receiptDiminta').textContent =
+                potongGaji && isBagianOwner() && dimintaOleh.value.trim() !== ''
+                    ? ' (diminta oleh ' + dimintaOleh.value.trim() + ')'
+                    : '';
 
             let tableRows = document.querySelectorAll('#cashierTable tbody tr');
             products = [];
@@ -380,7 +416,10 @@
                         },
                         body: JSON.stringify({
                             payment_method: paymentMethod,
-                            user_id: potongGaji ? parseInt(pegawaiSelect.value) : null,
+                            owner_type: potongGaji ? ownerTypeSelect.value : null,
+                            user_id: potongGaji && !isBagianOwner() ? parseInt(pegawaiSelect.value) : null,
+                            bagian_id: potongGaji && isBagianOwner() ? parseInt(bagianSelect.value) : null,
+                            diminta_oleh: potongGaji && isBagianOwner() ? dimintaOleh.value.trim() : null,
                             products: products
                         })
                     })

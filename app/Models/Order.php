@@ -15,6 +15,7 @@ class Order extends Model
 
     protected $fillable = [
         'user_id',
+        'diminta_oleh',
         'order_date',
         'created_by',
     ];

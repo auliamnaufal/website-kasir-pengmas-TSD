@@ -10,7 +10,8 @@
         "charlieuki/receiptprinter": "^1.2",
         "laravel/framework": "^11.9",
         "laravel/tinker": "^2.9",
-        "milon/barcode": "^11.0"
+        "milon/barcode": "^11.0",
+        "phpoffice/phpspreadsheet": "^4.0"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

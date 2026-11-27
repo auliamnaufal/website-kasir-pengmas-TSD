@@ -134,6 +134,12 @@
                         </a>
                     </li>
                     <li class="nav-item">
+                        <a class="nav-link" href="{{ route('tagihan.index') }}">
+                            <i class="icon-columns menu-icon mdi mdi-file-document"></i>
+                            <span class="menu-title">Tagihan</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
                         <a class="nav-link" href="{{ route('simpan-pinjam.index') }}">
                             <i class="icon-columns menu-icon mdi mdi-bank"></i>
                             <span class="menu-title">Simpan Pinjam</span>

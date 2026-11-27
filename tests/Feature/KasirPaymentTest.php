@@ -96,7 +96,7 @@ class KasirPaymentTest extends TestCase
         ]);
 
         $response->assertStatus(422);
-        $response->assertJsonValidationErrors('user_id');
+        $response->assertJsonValidationErrors('owner_type');
         $this->assertDatabaseCount('orders', 0);
         $this->assertDatabaseCount('payments', 0);
     }
@@ -108,6 +108,7 @@ class KasirPaymentTest extends TestCase
 
         $response = $this->actingAs($this->kasir())->postJson(route('kasir.prosespembayaran'), [
             'payment_method' => 'Pembayaran Potong Gaji',
+            'owner_type' => 'anggota',
             'user_id' => $anggota->user_id,
             'products' => [
                 ['id' => $product->product_id, 'quantity' => 1, 'price' => 15000],

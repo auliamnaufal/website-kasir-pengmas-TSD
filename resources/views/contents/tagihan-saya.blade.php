@@ -8,13 +8,20 @@
         </div>
         <div class="card-body">
             @forelse($piutangPerPeriode as $periode => $baris)
-                <h6 class="mt-3">Periode {{ $periode }}</h6>
+                @php($semuaLunas = $baris->every(fn ($p) => $p->status === 'lunas'))
+                <div class="d-flex justify-content-between align-items-center mt-3">
+                    <h6 class="mb-0">Periode {{ $periode }}</h6>
+                    <span class="badge {{ $semuaLunas ? 'bg-success' : 'bg-warning text-dark' }}">
+                        {{ $semuaLunas ? 'Lunas' : 'Belum lunas' }}
+                    </span>
+                </div>
                 <div class="table-responsive">
                     <table class="table table-bordered table-sm">
                         <thead class="bg-light">
                             <tr>
                                 <th>Tanggal</th>
                                 <th>Sumber</th>
+                                <th>Keterangan</th>
                                 <th class="text-end">Jumlah</th>
                                 <th>Status</th>
                             </tr>
@@ -23,7 +30,8 @@
                             @foreach($baris as $piutang)
                                 <tr>
                                     <td>{{ $piutang->created_at?->format('d-m-Y') }}</td>
-                                    <td>{{ ['pembelian' => 'Pembelian', 'pinjaman' => 'Angsuran pinjaman', 'kredit' => 'Kredit barang'][$piutang->source_type] ?? $piutang->source_type }}</td>
+                                    <td>{{ $piutang->sourceLabel() }}</td>
+                                    <td>{{ $piutang->keterangan ?? '-' }}</td>
                                     <td class="text-end">Rp {{ number_format((float) $piutang->amount, 0, ',', '.') }}</td>
                                     <td>{{ $piutang->status === 'lunas' ? 'Lunas' : 'Belum lunas' }}</td>
                                 </tr>
@@ -31,9 +39,13 @@
                         </tbody>
                         <tfoot>
                             <tr>
-                                <th colspan="2" class="text-end">Total</th>
+                                <th colspan="3" class="text-end">Total</th>
                                 <th class="text-end">Rp {{ number_format((float) $baris->sum('amount'), 0, ',', '.') }}</th>
-                                <th></th>
+                                <th>
+                                    @if($semuaLunas && $baris->max('settled_at'))
+                                        {{ \Illuminate\Support\Carbon::parse($baris->max('settled_at'))->format('d-m-Y') }}
+                                    @endif
+                                </th>
                             </tr>
                         </tfoot>
                     </table>

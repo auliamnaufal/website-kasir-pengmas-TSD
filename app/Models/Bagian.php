@@ -21,4 +21,9 @@ class Bagian extends Model
     {
         return $this->hasMany(User::class, 'bagian_id');
     }
+
+    public function piutang()
+    {
+        return $this->hasMany(Piutang::class, 'bagian_id');
+    }
 }
