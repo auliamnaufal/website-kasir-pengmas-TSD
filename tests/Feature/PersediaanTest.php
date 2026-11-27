@@ -235,10 +235,10 @@ class PersediaanTest extends TestCase
 
     public function test_product_update_rejects_negative_prices(): void
     {
-        $kasir = $this->user('kasir');
+        $admin = $this->user('admin');
         $product = $this->product(10);
 
-        $this->actingAs($kasir)->put(route('products.update', $product->product_id), [
+        $this->actingAs($admin)->put(route('products.update', $product->product_id), [
             'product_name' => $product->product_name,
             'category_id' => $product->category_id,
             'harga_beli' => -1000,
@@ -251,12 +251,58 @@ class PersediaanTest extends TestCase
         $this->assertSame(10000.0, (float) $product->fresh()->harga_jual);
     }
 
-    public function test_product_edit_cannot_change_stock_directly(): void
+    public function test_kasir_cannot_change_product_master_or_price(): void
     {
         $kasir = $this->user('kasir');
         $product = $this->product(10);
 
         $this->actingAs($kasir)->put(route('products.update', $product->product_id), [
+            'product_name' => 'Harga Baru',
+            'category_id' => $product->category_id,
+            'harga_beli' => 1,
+            'harga_jual' => 2,
+        ])->assertForbidden();
+
+        $this->actingAs($kasir)->patch(route('products.nonaktifkan', $product->product_id))->assertForbidden();
+
+        $this->assertSame($product->product_name, $product->fresh()->product_name);
+        $this->assertSame(10000.0, (float) $product->fresh()->harga_jual);
+    }
+
+    public function test_product_page_hides_admin_controls_from_kasir(): void
+    {
+        $kasir = $this->user('kasir');
+        $this->product(5);
+
+        $this->actingAs($kasir)->get(route('products.index'))
+            ->assertOk()
+            ->assertDontSee('Tambah Produk')
+            ->assertDontSee('Tambah Kategori')
+            ->assertDontSee('Edit Produk')
+            ->assertDontSee('Simpan Produk')
+            ->assertSee('Penerimaan Stok');
+    }
+
+    public function test_kasir_cannot_cancel_a_return(): void
+    {
+        $kasir = $this->user('kasir');
+        $product = $this->product(10);
+        $this->sale($kasir, $product, 2)->assertOk();
+        $detail = OrderDetail::firstOrFail();
+        $return = $this->stock()->returnAnggota($detail, 1, true, 'Salah input');
+
+        $this->actingAs($kasir)->post(route('retur.batalkan', $return), ['reason' => 'x'])
+            ->assertForbidden();
+
+        $this->assertNull($return->fresh()->cancelled_at);
+    }
+
+    public function test_product_edit_cannot_change_stock_directly(): void
+    {
+        $admin = $this->user('admin');
+        $product = $this->product(10);
+
+        $this->actingAs($admin)->put(route('products.update', $product->product_id), [
             'product_name' => 'Nama Baru',
             'category_id' => $product->category_id,
             'quantity_in_stock' => 999,
@@ -405,6 +451,82 @@ class PersediaanTest extends TestCase
 
         $this->expectException(ValidationException::class);
         $this->stock()->approveOpname($opname, $admin);
+    }
+
+    public function test_rekap_bulan_lampau_memakai_pergerakan_sampai_akhir_bulan(): void
+    {
+        $stock = $this->stock();
+        $product = $this->product(0);
+
+        $stock->receive($product, 10, 8000, null, null, null, null, \Illuminate\Support\Carbon::parse('2026-10-05 09:00:00'));
+        $stock->consume($product, 4, 'test', 0, \Illuminate\Support\Carbon::parse('2026-11-05 09:00:00'));
+
+        $oktober = $this->stokReport()->bulanan(10, 2026);
+        $line = collect($oktober['per_product'])->firstWhere('product.product_id', $product->product_id);
+
+        $this->assertSame(0, $line['opening_qty']);
+        $this->assertSame(10, $line['masuk_qty']);
+        $this->assertSame(0, $line['keluar_qty']);
+        $this->assertSame(10, $line['akhir_qty']);
+        $this->assertSame(80000.0, $line['akhir_value']);
+
+        $this->actingAs($this->user('admin'))
+            ->get(route('persediaan.rekap', ['bulan' => '2026-10']))
+            ->assertOk()
+            ->assertSee($product->product_name);
+    }
+
+    public function test_sisa_batch_dan_kedaluwarsa_memakai_tanggal_laporan(): void
+    {
+        $stock = $this->stock();
+        $product = $this->product(0, 8000, 10000);
+        $product->update(['has_expiry' => true, 'expiry_warning_days' => 30]);
+
+        $batch = $stock->receive($product, 5, 8000, '2026-11-10', null, null, null, \Illuminate\Support\Carbon::parse('2026-10-01 09:00:00'));
+        $stock->consume($product, 5, 'test', 0, \Illuminate\Support\Carbon::parse('2026-11-15 09:00:00'));
+
+        $oktober = $this->stokReport()->bulanan(10, 2026);
+        $row = collect($oktober['kedaluwarsa'])->firstWhere('batch.id', $batch->id);
+        $this->assertNotNull($row, 'Batch masih punya sisa pada akhir Oktober.');
+        $this->assertSame(5, $row['remaining']);
+
+        $november = $this->stokReport()->bulanan(11, 2026);
+        $this->assertNull(collect($november['kedaluwarsa'])->firstWhere('batch.id', $batch->id));
+    }
+
+    public function test_opname_disetujui_dapat_diekspor_dan_dicetak(): void
+    {
+        $admin = $this->user('admin');
+        $this->product(5);
+        $opname = $this->stock()->startOpname('2026-11', $admin);
+        $line = $opname->lines()->firstOrFail();
+        $this->stock()->saveCounts($opname, [$line->id => 5]);
+        $this->stock()->approveOpname($opname, $admin);
+
+        $export = $this->actingAs($admin)->get(route('opname.export', $opname));
+        $export->assertOk();
+        $this->assertStringStartsWith('PK', $export->streamedContent());
+
+        $this->actingAs($admin)->get(route('opname.cetak', $opname))
+            ->assertOk()
+            ->assertSee('Hasil Opname');
+    }
+
+    public function test_opname_draft_cannot_be_exported_or_printed(): void
+    {
+        $admin = $this->user('admin');
+        $kasir = $this->user('kasir');
+        $this->product(5);
+        $opname = $this->stock()->startOpname('2026-11', $kasir);
+
+        $this->actingAs($admin)->get(route('opname.export', $opname))->assertForbidden();
+        $this->actingAs($admin)->get(route('opname.cetak', $opname))->assertForbidden();
+        $this->actingAs($kasir)->get(route('opname.export', $opname))->assertForbidden();
+    }
+
+    private function stokReport(): \App\Services\InventoryReportService
+    {
+        return app(\App\Services\InventoryReportService::class);
     }
 
     public function test_daily_and_monthly_reports_include_stock_figures_and_export(): void

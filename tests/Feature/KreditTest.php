@@ -29,7 +29,7 @@ class KreditTest extends TestCase
     {
         parent::setUp();
         Carbon::setTestNow('2026-01-10 09:00:00');
-        JabatanConfig::create(['jabatan' => 'Staff', 'level' => 1, 'simpanan_wajib' => 100000, 'max_potongan_persen' => 50]);
+        JabatanConfig::create(['jabatan' => 'Staff', 'level' => 1, 'simpanan_wajib' => 100000]);
     }
 
     protected function tearDown(): void

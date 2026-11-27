@@ -119,6 +119,7 @@
                         <th class="text-end">Qty</th>
                         <th>Kondisi</th>
                         <th>Refund</th>
+                        <th>Kasir</th>
                         <th>Alasan</th>
                         <th>Status</th>
                         <th></th>
@@ -133,6 +134,7 @@
                             <td class="text-end">{{ $return->qty }}</td>
                             <td>{{ $return->condition === 'layak_jual' ? 'Layak jual' : 'Tidak layak' }}</td>
                             <td>Rp {{ number_format((float) $return->refund_amount, 0, ',', '.') }}</td>
+                            <td>{{ $return->creator?->name ?? '-' }}</td>
                             <td>{{ $return->reason }}</td>
                             <td>
                                 @if($return->cancelled_at)
@@ -152,7 +154,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="9" class="text-center">Belum ada retur.</td></tr>
+                        <tr><td colspan="10" class="text-center">Belum ada retur.</td></tr>
                     @endforelse
                 </tbody>
             </table>

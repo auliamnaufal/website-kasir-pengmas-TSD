@@ -10,7 +10,6 @@ use App\Services\KreditService;
 use App\Services\PinjamanService;
 use App\Services\SimpananService;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 
 /**
  * Data demo untuk QA end-to-end semua unit: anggota dengan berbagai jabatan dan
@@ -34,12 +33,12 @@ class DemoSeeder extends Seeder
         }
 
         $admin = User::where('role', 'admin')->first();
-        $a = $this->anggota('Andi Pratama', 'Staff', '3200000000000011', 'ANG00011');
-        $b = $this->anggota('Bunga Lestari', 'Staff', '3200000000000012', 'ANG00012');
-        $c = $this->anggota('Candra Wijaya', 'Kasubag', '3200000000000013', 'ANG00013');
-        $d = $this->anggota('Dewi Anggraini', 'Kabag', '3200000000000014', 'ANG00014');
-        $e = $this->anggota('Eko Saputra', 'Staff', '3200000000000015', 'ANG00015');
-        $f = $this->anggota('Fitri Handayani', 'Direksi', '3200000000000016', 'ANG00016');
+        $a = $this->anggota('Andi Pratama', 'Staff', 'ANG00011');
+        $b = $this->anggota('Bunga Lestari', 'Staff', 'ANG00012');
+        $c = $this->anggota('Candra Wijaya', 'Kasubag', 'ANG00013');
+        $d = $this->anggota('Dewi Anggraini', 'Kabag', 'ANG00014');
+        $e = $this->anggota('Eko Saputra', 'Staff', 'ANG00015');
+        $f = $this->anggota('Fitri Handayani', 'Direksi', 'ANG00016');
 
         // Simpanan: wajib 3 periode terakhir + sukarela.
         foreach ([2, 1, 0] as $mundur) {
@@ -100,16 +99,15 @@ class DemoSeeder extends Seeder
         ]);
     }
 
-    private function anggota(string $nama, string $jabatan, string $nik, string $nomorAnggota): User
+    private function anggota(string $nama, string $jabatan, string $nomorAnggota): User
     {
         $email = strtolower(explode(' ', $nama)[0]).'@example.com';
 
         return User::firstOrCreate(['email' => $email], [
             'nomor_anggota' => $nomorAnggota,
             'name' => $nama,
-            'password' => Hash::make('password'),
+            'password' => null,
             'role' => 'anggota',
-            'nik' => $nik,
             'jabatan' => $jabatan,
             'must_change_password' => false,
         ]);

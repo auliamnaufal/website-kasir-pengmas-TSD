@@ -34,7 +34,7 @@ class ImportTest extends TestCase
 
     private function employeeCsv(string $rows): string
     {
-        return "nomor_anggota,nama,peran,bagian,jabatan,phone,email,nik,is_active\n".$rows;
+        return "nomor_anggota,nama,peran,bagian,jabatan,phone,email,is_active\n".$rows;
     }
 
     private function productCsv(string $rows): string
@@ -47,49 +47,66 @@ class ImportTest extends TestCase
         $admin = $this->user('admin');
         $bagian = Bagian::create(['nama' => 'Umum', 'is_active' => true]);
 
-        $response = $this->actingAs($admin)->post(route('import.karyawan'), [
+        $response = $this->actingAs($admin)->post(route('import.anggota'), [
             'mode' => 'periksa',
             'file' => $this->upload('karyawan.csv', $this->employeeCsv(
-                "IMP001,Siti Aminah,anggota,{$bagian->nama},Staf,08123,siti@example.test,3201,ya\n"
+                "IMP001,Siti Aminah,anggota,{$bagian->nama},Staf,08123,siti@example.test,ya\n"
             )),
         ]);
 
         $response->assertRedirect(route('import.index'));
         $this->assertDatabaseMissing('users', ['nomor_anggota' => 'IMP001']);
-        $this->assertDatabaseHas('import_batches', ['type' => 'karyawan', 'mode' => 'periksa', 'failed_rows' => 0]);
+        $this->assertDatabaseHas('import_batches', ['type' => 'anggota', 'mode' => 'periksa', 'failed_rows' => 0]);
         $response->assertSessionHas('import_preview');
     }
 
-    public function test_employee_import_creates_must_change_password_accounts(): void
+    public function test_employee_import_records_anggota_without_login_credentials(): void
     {
         $admin = $this->user('admin');
         $bagian = Bagian::create(['nama' => 'Umum', 'is_active' => true]);
 
-        $this->actingAs($admin)->post(route('import.karyawan'), [
+        $this->actingAs($admin)->post(route('import.anggota'), [
             'mode' => 'simpan',
             'file' => $this->upload('karyawan.csv', $this->employeeCsv(
-                "IMP002,Budi,anggota,{$bagian->nama},Staf,08123,budi@example.test,3202,ya\n"
+                "IMP002,Budi,anggota,{$bagian->nama},Staf,08123,budi@example.test,ya\n"
             )),
         ])->assertRedirect(route('import.index'));
 
         $user = User::where('nomor_anggota', 'IMP002')->firstOrFail();
         $this->assertSame('Budi', $user->name);
-        $this->assertTrue($user->must_change_password);
+        $this->assertSame('anggota', $user->role);
+        $this->assertFalse($user->must_change_password);
+        $this->assertNull($user->password);
         $this->assertSame($bagian->id, $user->bagian_id);
-        $this->assertTrue(Hash::check('password', $user->password) === false);
-        $this->assertNotEmpty(session('import_passwords'));
-        $this->assertDatabaseHas('import_batches', ['type' => 'karyawan', 'mode' => 'simpan', 'failed_rows' => 0]);
+        $this->assertEmpty(session('import_passwords'));
+        $this->assertDatabaseHas('import_batches', ['type' => 'anggota', 'mode' => 'simpan', 'failed_rows' => 0]);
     }
 
-    public function test_dry_run_catches_duplicate_email_and_nik_inside_the_file(): void
+    public function test_importing_a_kasir_row_issues_a_temporary_password(): void
     {
         $admin = $this->user('admin');
 
-        $this->actingAs($admin)->post(route('import.karyawan'), [
+        $this->actingAs($admin)->post(route('import.anggota'), [
+            'mode' => 'simpan',
+            'file' => $this->upload('karyawan.csv', $this->employeeCsv("IMP-KSR,Kasir Import,kasir,,,0812,,ya\n")),
+        ])->assertRedirect();
+
+        $user = User::where('nomor_anggota', 'IMP-KSR')->firstOrFail();
+        $this->assertSame('kasir', $user->role);
+        $this->assertNotNull($user->password);
+        $this->assertTrue($user->must_change_password);
+        $this->assertNotEmpty(session('import_passwords'));
+    }
+
+    public function test_dry_run_catches_duplicate_email_inside_the_file(): void
+    {
+        $admin = $this->user('admin');
+
+        $this->actingAs($admin)->post(route('import.anggota'), [
             'mode' => 'periksa',
             'file' => $this->upload('karyawan.csv', $this->employeeCsv(
-                "IMP030,Satu,anggota,,,0811,sama@example.test,3201,\n".
-                "IMP031,Dua,anggota,,,0812,sama@example.test,3201,\n"
+                "IMP030,Satu,anggota,,,0811,sama@example.test,\n".
+                "IMP031,Dua,anggota,,,0812,sama@example.test,\n"
             )),
         ])->assertRedirect();
 
@@ -97,7 +114,6 @@ class ImportTest extends TestCase
         $this->assertSame(1, $batch->failed_rows);
         $messages = implode(' ', array_column($batch->errors, 'messages')[0] ?? []);
         $this->assertStringContainsString('email duplikat', $messages);
-        $this->assertStringContainsString('nik duplikat', $messages);
         $this->assertDatabaseMissing('users', ['nomor_anggota' => 'IMP030']);
     }
 
@@ -120,9 +136,9 @@ class ImportTest extends TestCase
     {
         $admin = $this->user('admin');
 
-        $this->actingAs($admin)->post(route('import.karyawan'), [
+        $this->actingAs($admin)->post(route('import.anggota'), [
             'mode' => 'periksa',
-            'file' => $this->upload('karyawan.csv', $this->employeeCsv("IMP040,Audit,anggota,,,0812,,,\n")),
+            'file' => $this->upload('karyawan.csv', $this->employeeCsv("IMP040,Audit,anggota,,,0812,,\n")),
         ])->assertRedirect();
 
         $this->assertDatabaseHas('audit_logs', [
@@ -136,7 +152,7 @@ class ImportTest extends TestCase
         $admin = $this->user('admin');
         Bagian::create(['nama' => 'Umum', 'is_active' => true]);
 
-        $response = $this->actingAs($admin)->get(route('import.template', 'karyawan'));
+        $response = $this->actingAs($admin)->get(route('import.template', 'anggota'));
         $response->assertOk();
 
         $path = tempnam(sys_get_temp_dir(), 'tpl').'.xlsx';
@@ -156,13 +172,13 @@ class ImportTest extends TestCase
             'nomor_anggota' => 'IMP003',
             'name' => 'Lama',
             'password' => bcrypt('rahasia-lama'),
-            'role' => 'anggota',
+            'role' => 'kasir',
             'must_change_password' => false,
         ]);
 
-        $this->actingAs($admin)->post(route('import.karyawan'), [
+        $this->actingAs($admin)->post(route('import.anggota'), [
             'mode' => 'simpan',
-            'file' => $this->upload('karyawan.csv', $this->employeeCsv("IMP003,Nama Baru,anggota,,,0812,,,\n")),
+            'file' => $this->upload('karyawan.csv', $this->employeeCsv("IMP003,Nama Baru,kasir,,,0812,,\n")),
         ])->assertRedirect();
 
         $existing->refresh();
@@ -174,9 +190,9 @@ class ImportTest extends TestCase
     {
         $admin = $this->user('admin');
 
-        $this->actingAs($admin)->post(route('import.karyawan'), [
+        $this->actingAs($admin)->post(route('import.anggota'), [
             'mode' => 'simpan',
-            'file' => $this->upload('karyawan.csv', "nomor_anggota,nama,peran,bagian,jabatan,phone,email,nik,is_active\nIMP010,Valid,anggota,,,,,,\nIMP011,Bagian Salah,anggota,Tidak Ada,,,,,\n"),
+            'file' => $this->upload('karyawan.csv', "nomor_anggota,nama,peran,bagian,jabatan,phone,email,is_active\nIMP010,Valid,anggota,,,,,,\nIMP011,Bagian Salah,anggota,Tidak Ada,,,,,\n"),
         ])->assertRedirect(route('import.index'));
 
         $this->assertDatabaseMissing('users', ['nomor_anggota' => 'IMP010']);
@@ -264,21 +280,21 @@ class ImportTest extends TestCase
         $admin = $this->user('admin');
         $kasir = $this->user('kasir');
 
-        $response = $this->actingAs($admin)->get(route('import.template', 'karyawan'));
+        $response = $this->actingAs($admin)->get(route('import.template', 'anggota'));
         $response->assertOk();
         $this->assertStringStartsWith('PK', $response->streamedContent());
 
         $this->actingAs($kasir)->get(route('import.index'))->assertForbidden();
-        $this->actingAs($kasir)->post(route('import.karyawan'), [])->assertForbidden();
+        $this->actingAs($kasir)->post(route('import.anggota'), [])->assertForbidden();
     }
 
     public function test_temporary_passwords_are_downloadable_once_after_import(): void
     {
         $admin = $this->user('admin');
 
-        $this->actingAs($admin)->post(route('import.karyawan'), [
+        $this->actingAs($admin)->post(route('import.anggota'), [
             'mode' => 'simpan',
-            'file' => $this->upload('karyawan.csv', $this->employeeCsv("IMP020,Unduh Sandi,anggota,,,0812,,,\n")),
+            'file' => $this->upload('karyawan.csv', $this->employeeCsv("IMP020,Unduh Sandi,kasir,,,0812,,\n")),
         ])->assertRedirect();
 
         $response = $this->actingAs($admin)->get(route('import.passwords'));

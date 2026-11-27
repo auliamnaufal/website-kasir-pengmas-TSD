@@ -113,10 +113,22 @@
                     </div>
                 </div>
 
-                <!-- Pilih pemilik tagihan (hanya untuk Potong Gaji) -->
-                <div class="mt-3 d-flex justify-content-end" id="pegawai-wrapper" style="display: none !important;">
-                    <div class="col-lg-5">
-                        <div class="form-group mb-1">
+                <!-- Pembeli / pemilik tagihan -->
+                <div class="mt-3 d-flex justify-content-end" id="owner-wrapper" style="display: none;">
+                    <div class="col-lg-6">
+                        <div class="form-group mb-1" id="pembeli-wrapper">
+                            <label for="pembeli-select">Pembeli (opsional)</label>
+                            <select id="pembeli-select" class="form-select">
+                                <option value="">Umum</option>
+                                @foreach($anggotaPilihan as $p)
+                                    <option value="{{ $p['user_id'] }}">
+                                        {{ $p['nama'] }} ({{ $p['nomor_anggota'] ?? '-' }}{{ $p['bagian'] ? ', '.$p['bagian'] : '' }})
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div id="potong-gaji-fields" style="display: none;">
                             <label for="owner-type">Pemilik tagihan (potong gaji)</label>
                             <select id="owner-type" class="form-select mb-1">
                                 <option value="anggota">Anggota</option>
@@ -124,7 +136,7 @@
                             </select>
                             <select id="pegawai-select" class="form-select">
                                 <option value="">-- Pilih anggota --</option>
-                                @foreach($anggotaPotongGaji as $p)
+                                @foreach($anggotaPilihan as $p)
                                     <option value="{{ $p['user_id'] }}" data-nama="{{ $p['nama'] }}">
                                         {{ $p['nama'] }} ({{ $p['nomor_anggota'] ?? '-' }}{{ $p['bagian'] ? ', '.$p['bagian'] : '' }})
                                     </option>
@@ -138,7 +150,14 @@
                                     </option>
                                 @endforeach
                             </select>
-                            <input type="text" id="diminta-oleh" class="form-control mt-1" maxlength="100" placeholder="Diminta oleh (wajib untuk bagian)" style="display: none;">
+                            <select id="peminta-select" class="form-select mt-1" style="display: none;">
+                                <option value="">-- Pilih peminta --</option>
+                                @foreach($anggotaPilihan as $p)
+                                    <option value="{{ $p['user_id'] }}" data-bagian="{{ $p['bagian_id'] ?? '' }}" data-nama="{{ $p['nama'] }}">
+                                        {{ $p['nama'] }} ({{ $p['nomor_anggota'] ?? '-' }}{{ $p['bagian'] ? ', '.$p['bagian'] : '' }})
+                                    </option>
+                                @endforeach
+                            </select>
                         </div>
                         <small class="text-muted" id="pegawai-sisa">Periode potong gaji: {{ $periode }}</small>
                     </div>
@@ -188,8 +207,9 @@
                     <hr>
                     <div>
                         <h4 class="font-weight-bold text-end">Total Pembayaran: <span id="receiptTotal"></span></h5>
-                        <h5 class="text-end">Metode Pembayaran: <span id="receiptPaymentMethod"></span></h6>
-                        <h6 class="text-end" id="receiptPegawaiRow" style="display: none;">Pemilik tagihan: <span id="receiptPegawai"></span><span id="receiptDiminta"></span></h6>
+                        <h5 class="text-end">Metode Pembayaran: <span id="receiptPaymentMethod"></span></h5>
+                        <h6 class="text-end">Kasir: <span id="receiptKasir"></span></h6>
+                        <h6 class="text-end" id="receiptPegawaiRow" style="display: none;">Pembeli/Pemilik: <span id="receiptPegawai"></span><span id="receiptDiminta"></span></h6>
                     </div>
                 </div>
                 <!-- Footer -->
@@ -281,13 +301,22 @@
         }
 
 
-        const pegawaiWrapper = document.getElementById('pegawai-wrapper');
+        const ownerWrapper = document.getElementById('owner-wrapper');
+        const pembeliWrapper = document.getElementById('pembeli-wrapper');
+        const pembeliSelect = document.getElementById('pembeli-select');
+        const potongGajiFields = document.getElementById('potong-gaji-fields');
         const pegawaiSelect = document.getElementById('pegawai-select');
         const bagianSelect = document.getElementById('bagian-select');
         const ownerTypeSelect = document.getElementById('owner-type');
-        const dimintaOleh = document.getElementById('diminta-oleh');
+        const pemintaSelect = document.getElementById('peminta-select');
         const pegawaiSisa = document.getElementById('pegawai-sisa');
         const periodeLabel = 'Periode potong gaji: {{ $periode }}';
+        const semuaPeminta = Array.from(pemintaSelect.querySelectorAll('option[data-bagian]')).map(option => ({
+            value: option.value,
+            bagian: option.dataset.bagian || '',
+            label: option.textContent,
+            nama: option.dataset.nama || '',
+        }));
 
         function isPotongGaji() {
             return paymentDropdown.textContent.trim() === 'Pembayaran Potong Gaji';
@@ -301,44 +330,74 @@
             return (isBagianOwner() ? bagianSelect : pegawaiSelect).selectedOptions[0] || null;
         }
 
+        function filterPeminta() {
+            const bagianId = bagianSelect.value;
+            pemintaSelect.innerHTML = '<option value="">-- Pilih peminta --</option>';
+            semuaPeminta
+                .filter(item => bagianId !== '' && item.bagian === String(bagianId))
+                .forEach(item => {
+                    const option = document.createElement('option');
+                    option.value = item.value;
+                    option.dataset.bagian = item.bagian;
+                    option.dataset.nama = item.nama;
+                    option.textContent = item.label;
+                    pemintaSelect.appendChild(option);
+                });
+        }
+
         function updateOwnerUi() {
+            const potongGaji = isPotongGaji();
             const bagian = isBagianOwner();
+
+            ownerWrapper.style.display = 'flex';
+            pembeliWrapper.style.display = potongGaji ? 'none' : '';
+            potongGajiFields.style.display = potongGaji ? '' : 'none';
+
             pegawaiSelect.style.display = bagian ? 'none' : '';
             bagianSelect.style.display = bagian ? '' : 'none';
-            dimintaOleh.style.display = bagian ? '' : 'none';
-            pegawaiSisa.textContent = periodeLabel;
+            pemintaSelect.style.display = bagian ? '' : 'none';
+            pegawaiSisa.textContent = potongGaji ? periodeLabel : 'Pembeli boleh dikosongkan untuk pembeli umum.';
         }
 
         function setPaymentMethod(method) {
             paymentDropdown.textContent = method;
-            pegawaiWrapper.style.setProperty('display', isPotongGaji() ? 'flex' : 'none', 'important');
             updateOwnerUi();
             updatePaymentButtonState();
         }
 
         function updatePaymentButtonState() {
-            let paymentMethodSelected = paymentDropdown.textContent.trim() !== 'Pilih Metode Pembayaran';
-            let hasProducts = checkProductInTable();
+            const paymentMethodSelected = paymentDropdown.textContent.trim() !== 'Pilih Metode Pembayaran';
+            const hasProducts = checkProductInTable();
             const owner = selectedOwner();
-            let ownerOk = !isPotongGaji() || (
-                owner && owner.value !== '' && (!isBagianOwner() || dimintaOleh.value.trim() !== '')
-            );
+            let ownerOk = !isPotongGaji();
+
+            if (isPotongGaji()) {
+                ownerOk = !!owner && owner.value !== '' && (!isBagianOwner() || pemintaSelect.value !== '');
+            }
 
             // Aktifkan tombol hanya jika metode pembayaran dipilih, ada produk di tabel,
-            // dan (untuk potong gaji) pemilik tagihan sudah lengkap.
+            // dan (untuk potong gaji) pemilik tagihan/Peminta sudah lengkap.
             processPaymentBtn.disabled = !(paymentMethodSelected && hasProducts && ownerOk);
         }
 
         ownerTypeSelect.addEventListener('change', function () {
             pegawaiSelect.value = '';
             bagianSelect.value = '';
+            filterPeminta();
             updateOwnerUi();
             updatePaymentButtonState();
         });
 
+        pembeliSelect.addEventListener('change', function () {
+            updateOwnerUi();
+            updatePaymentButtonState();
+        });
         pegawaiSelect.addEventListener('change', updatePaymentButtonState);
-        bagianSelect.addEventListener('change', updatePaymentButtonState);
-        dimintaOleh.addEventListener('input', updatePaymentButtonState);
+        bagianSelect.addEventListener('change', function () {
+            filterPeminta();
+            updatePaymentButtonState();
+        });
+        pemintaSelect.addEventListener('change', updatePaymentButtonState);
 
         document.addEventListener('input', function(event) {
             if (event.target.classList.contains('quantity-input')) {
@@ -390,13 +449,9 @@
             document.getElementById('receiptTotal').textContent = totalPayment;
 
             const potongGaji = isPotongGaji();
-            const pegawaiOpt = selectedOwner();
-            document.getElementById('receiptPegawaiRow').style.display = potongGaji ? '' : 'none';
-            document.getElementById('receiptPegawai').textContent = potongGaji && pegawaiOpt ? pegawaiOpt.dataset.nama : '';
-            document.getElementById('receiptDiminta').textContent =
-                potongGaji && isBagianOwner() && dimintaOleh.value.trim() !== ''
-                    ? ' (diminta oleh ' + dimintaOleh.value.trim() + ')'
-                    : '';
+            document.getElementById('receiptPegawaiRow').style.display = 'none';
+            document.getElementById('receiptPegawai').textContent = '';
+            document.getElementById('receiptDiminta').textContent = '';
 
             let tableRows = document.querySelectorAll('#cashierTable tbody tr');
             products = [];
@@ -425,7 +480,8 @@
                             owner_type: potongGaji ? ownerTypeSelect.value : null,
                             user_id: potongGaji && !isBagianOwner() ? parseInt(pegawaiSelect.value) : null,
                             bagian_id: potongGaji && isBagianOwner() ? parseInt(bagianSelect.value) : null,
-                            diminta_oleh: potongGaji && isBagianOwner() ? dimintaOleh.value.trim() : null,
+                            pembeli_user_id: !potongGaji && pembeliSelect.value !== '' ? parseInt(pembeliSelect.value) : null,
+                            peminta_user_id: potongGaji && isBagianOwner() ? parseInt(pemintaSelect.value) : null,
                             products: products
                         })
                     })
@@ -443,6 +499,22 @@
                         // Update receipt modal with server data
                         let receiptDetails = document.getElementById('receiptDetails');
                         receiptDetails.innerHTML = ''; // Clear previous receipt details
+
+                        const receipt = data.receipt;
+                        document.getElementById('receiptKasir').textContent = receipt.kasir || '-';
+                        const pembeliRow = document.getElementById('receiptPegawaiRow');
+                        if (receipt.owner_type === 'bagian') {
+                            pembeliRow.style.display = '';
+                            document.getElementById('receiptPegawai').textContent = receipt.owner_label || '';
+                            document.getElementById('receiptDiminta').textContent =
+                                receipt.peminta_label ? ' (diminta oleh ' + receipt.peminta_label + ')' : '';
+                        } else if (receipt.owner_type === 'anggota') {
+                            pembeliRow.style.display = '';
+                            document.getElementById('receiptPegawai').textContent = receipt.pembeli_label || '';
+                        } else {
+                            pembeliRow.style.display = '';
+                            document.getElementById('receiptPegawai').textContent = receipt.pembeli_label || 'Umum';
+                        }
 
                         data.receipt.order_details.forEach(item => {
                             let row = `

@@ -2,30 +2,29 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Product;
 use App\Models\Category;
+use App\Models\Product;
 use App\Services\AuditLogger;
 use App\Services\StockService;
 use Illuminate\Http\Request;
-use Barryvdh\DomPDF\Facade\Pdf;
 
 class ProductController extends Controller
 {
     public function search(Request $request)
     {
-    // Get the search query
-    $searchTerm = $request->get('searchTerm');
+        // Get the search query
+        $searchTerm = $request->get('searchTerm');
 
-    // Ensure that the search term is treated as a string for product_id comparison
-    $products = Product::where('is_active', true)
-        ->where(function ($query) use ($searchTerm) {
-            $query->where('product_name', 'LIKE', '%' . $searchTerm . '%')
-                ->orWhereRaw("CAST(product_id AS CHAR) LIKE ?", ['%' . $searchTerm . '%']);
-        })
-        ->get();
+        // Ensure that the search term is treated as a string for product_id comparison
+        $products = Product::where('is_active', true)
+            ->where(function ($query) use ($searchTerm) {
+                $query->where('product_name', 'LIKE', '%'.$searchTerm.'%')
+                    ->orWhereRaw('CAST(product_id AS CHAR) LIKE ?', ['%'.$searchTerm.'%']);
+            })
+            ->get();
 
-    // Return the search result as JSON
-    return response()->json($products);
+        // Return the search result as JSON
+        return response()->json($products);
     }
 
     // Menampilkan halaman produk
@@ -70,22 +69,22 @@ class ProductController extends Controller
 
         // Cek apakah produk dengan nama yang sama sudah ada (case-insensitive)
         $productExists = Product::whereRaw('LOWER(product_name) = ?', [strtolower($request->product_name)])->exists();
-    
+
         if ($productExists) {
             return redirect()->back()->withErrors(['product_name' => 'Produk dengan nama yang sama sudah ada.'])->withInput();
         }
-    
+
         // Simpan data produk (whitelist; is_active/created_by tidak dari client)
         $data = $request->only([
             'product_name', 'category_id', 'quantity_in_stock',
             'harga_beli', 'harga_jual', 'deskripsi', 'kode_perkiraan',
         ]);
         if ($request->hasFile('gambar')) {
-            $imageName = time() . '.' . $request->gambar->extension();
+            $imageName = time().'.'.$request->gambar->extension();
             $request->gambar->move(public_path('products'), $imageName);
-            $data['gambar'] = 'products/' . $imageName;  // Store the path in the database
+            $data['gambar'] = 'products/'.$imageName;  // Store the path in the database
         }
-    
+
         $data['created_by'] = $request->user()->user_id;
         $data['is_active'] = true;
         $data['has_expiry'] = $request->boolean('has_expiry');
@@ -106,7 +105,6 @@ class ProductController extends Controller
 
         return redirect()->route('products.index')->with('success', 'Produk berhasil ditambahkan.');
     }
-    
 
     // Fungsi untuk mengedit produk
     public function update(Request $request, $id, AuditLogger $audit)
@@ -124,26 +122,25 @@ class ProductController extends Controller
             'kode_perkiraan' => 'nullable|string|max:255',
         ]);
 
-    
         // Temukan produk berdasarkan ID
         $product = Product::findOrFail($id);
 
         if (strtolower($product->product_name) != strtolower($request->product_name)) {
             $productExists = Product::whereRaw('LOWER(product_name) = ?', [strtolower($request->product_name)])->exists();
-        
+
             if ($productExists) {
                 return redirect()->back()->withErrors(['product_name' => 'Produk dengan nama yang sama sudah ada.'])->withInput();
             }
         }
-    
+
         // Whitelist kolom yang boleh diubah; stok, is_active, dan created_by
         // tidak pernah datang dari form ini.
         $data = $request->only([
             'product_name', 'category_id', 'harga_beli', 'harga_jual', 'deskripsi', 'kode_perkiraan',
         ]);
 
-        // Produk boleh diaktifkan/dinonaktifkan oleh admin dan kasir (matriks
-        // §4.1), tetapi created_by tidak pernah berasal dari form.
+        // Master produk dan harga hanya boleh diubah Admin; Kasir hanya
+        // menerima/menghapus stok lewat aksi terpisah.
         if ($request->has('is_active')) {
             $data['is_active'] = $request->boolean('is_active');
         }
@@ -155,17 +152,17 @@ class ProductController extends Controller
 
         // Stock is never edited here; it only moves through receipts,
         // disposals, returns, or opname (spec §7.2).
-    
+
         // Jika ada file gambar yang diupload
         if ($request->hasFile('gambar')) {
-            $imageName = time() . '.' . $request->gambar->extension();
+            $imageName = time().'.'.$request->gambar->extension();
             $request->gambar->move(public_path('assets/images'), $imageName);
-            $data['gambar'] = 'assets/images/' . $imageName;
+            $data['gambar'] = 'assets/images/'.$imageName;
         } else {
             // Jika tidak ada gambar yang diupload, tetap gunakan gambar lama
             $data['gambar'] = $product->gambar;
         }
-    
+
         $before = $product->only(['product_name', 'category_id', 'quantity_in_stock', 'harga_beli', 'harga_jual', 'deskripsi', 'kode_perkiraan']);
 
         // Update produk
@@ -178,7 +175,6 @@ class ProductController extends Controller
         // Redirect ke halaman produk dengan pesan sukses
         return redirect()->route('products.index')->with('success', 'Produk berhasil diperbarui.');
     }
-    
 
     public function nonaktifkan($id, AuditLogger $audit)
     {
@@ -194,7 +190,7 @@ class ProductController extends Controller
 
         return redirect()->route('products.index')->with('success', 'Produk berhasil dinonaktifkan.');
     }
-    
+
     // ProductController.php
 
     public function storeCategory(Request $request)
@@ -209,28 +205,28 @@ class ProductController extends Controller
 
         return redirect()->route('products.index')->with('success', 'Kategori berhasil ditambahkan.');
     }
+
     public function destroyCategory($category_id)
     {
         // Temukan kategori berdasarkan ID
         $category = Category::find($category_id);
-    
+
         // Jika kategori tidak ditemukan, kembalikan respons error
-        if (!$category) {
+        if (! $category) {
             return response()->json(['error' => 'Kategori tidak ditemukan.'], 404);
         }
-    
+
         // Periksa apakah kategori memiliki produk
         if ($category->products()->count() > 0) {
             return response()->json(['error' => 'Tidak dapat menghapus kategori ini karena masih ada produk yang terkait.'], 400);
         }
-    
+
         // Hapus kategori
         $category->delete();
-    
+
         return response()->json(['success' => 'Kategori berhasil dihapus.']);
     }
-    
-    
+
     public function terimaStok(Request $request, $id, StockService $stock)
     {
         $data = $request->validate([
@@ -276,19 +272,18 @@ class ProductController extends Controller
             'product_id' => 'required',
             'print_quantity' => 'required|integer|min:1',
         ]);
-    
+
         // Ambil produk berdasarkan product_id
         $product = Product::findOrFail($request->product_id);
-    
+
         // Hitung jumlah barcode berdasarkan jumlah lembar (pastikan bilangan bulat)
         $lembar = (int) floor($request->print_quantity); // Pastikan angka bulat (tidak ada float)
         $quantity = $lembar * 44; // 1 lembar = 44 barcode
-    
+
         // Render view untuk menampilkan barcode
         return view('barcode_preview', compact('product', 'quantity'));
     }
-    
-    
+
     // public function printBarcode(Request $request)
     // {
     //     // Validasi input

@@ -6,7 +6,8 @@
         <div class="card-header bg-secondary text-white d-flex justify-content-between align-items-center">
             <h5 class="mb-0">Detail Tagihan — {{ $ownerLabel }} ({{ $period }})</h5>
             <div>
-                <button type="button" class="btn btn-sm btn-light" onclick="window.print()">Cetak</button>
+                <a href="{{ route('tagihan.cetak', ['owner_type' => $ownerType, 'owner_id' => $ownerId, 'period' => $period]) }}" class="btn btn-sm btn-light" target="_blank">Cetak Tagihan</a>
+                <button type="button" class="btn btn-sm btn-light" onclick="window.print()">Cetak Halaman</button>
                 <a href="{{ route('tagihan.index', ['period' => $period, 'owner_type' => $ownerType, 'owner_id' => $ownerId]) }}" class="btn btn-sm btn-light">Kembali</a>
             </div>
         </div>
@@ -48,7 +49,7 @@
                                 <td>{{ $piutang->sourceLabel() }}</td>
                                 <td>{{ $piutang->keterangan ?? '-' }}</td>
                                 <td>{{ $row['order']?->creator?->name ?? '-' }}</td>
-                                <td>{{ $row['order']?->diminta_oleh ?? '-' }}</td>
+                                <td>{{ $row['peminta'] ?? $row['order']?->diminta_oleh ?? '-' }}</td>
                                 <td class="text-end">Rp {{ number_format((float) $piutang->amount, 0, ',', '.') }}</td>
                                 <td>{{ $piutang->status === 'lunas' ? 'Lunas' : 'Belum lunas' }}</td>
                             </tr>
@@ -101,8 +102,9 @@
                                     <div class="mb-2">
                                         <label class="form-label">Metode</label>
                                         <select name="method" class="form-select" required>
-                                            <option value="tunai">Tunai</option>
-                                            <option value="transfer">Transfer</option>
+                                            <option value="tunai">Tunai (membuat kas masuk)</option>
+                                            <option value="transfer">Transfer (tanpa kas tunai)</option>
+                                            <option value="potong_gaji">Potong Gaji (tanpa kas)</option>
                                         </select>
                                     </div>
                                     <div class="mb-2">

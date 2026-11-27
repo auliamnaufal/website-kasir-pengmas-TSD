@@ -105,7 +105,7 @@
             <!-- Sidebar -->
             <nav class="sidebar sidebar-offcanvas" id="sidebar">
                 <ul class="nav">
-                    @if(Auth::user()->role === 'admin')
+                    @if(in_array(Auth::user()->role, ['admin', 'kasir'], true))
                     <li class="nav-item">
                         <a class="nav-link" href="{{ route('admin.dashboard') }}">
                             <i class="icon-grid menu-icon mdi mdi-home"></i>
@@ -128,21 +128,9 @@
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" href="{{ route('karyawan.index') }}">
-                            <i class="icon-head menu-icon mdi mdi-account-multiple"></i>
-                            <span class="menu-title">Daftar Akun</span>
-                        </a>
-                    </li>
-                    <li class="nav-item">
                         <a class="nav-link" href="{{ route('tagihan.index') }}">
                             <i class="icon-columns menu-icon mdi mdi-file-document"></i>
                             <span class="menu-title">Tagihan</span>
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ route('persediaan.harian') }}">
-                            <i class="icon-columns menu-icon mdi mdi-package-variant"></i>
-                            <span class="menu-title">Persediaan</span>
                         </a>
                     </li>
                     <li class="nav-item">
@@ -155,6 +143,21 @@
                         <a class="nav-link" href="{{ route('retur.index') }}">
                             <i class="icon-columns menu-icon mdi mdi-keyboard-return"></i>
                             <span class="menu-title">Retur</span>
+                        </a>
+                    </li>
+                    @endif
+
+                    @if(Auth::user()->role === 'admin')
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ route('karyawan.index') }}">
+                            <i class="icon-head menu-icon mdi mdi-account-multiple"></i>
+                            <span class="menu-title">Data Anggota</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ route('persediaan.harian') }}">
+                            <i class="icon-columns menu-icon mdi mdi-package-variant"></i>
+                            <span class="menu-title">Persediaan</span>
                         </a>
                     </li>
                     <li class="nav-item">
@@ -200,15 +203,6 @@
                         <a class="nav-link" href="{{ route('import.index') }}">
                             <i class="icon-columns menu-icon mdi mdi-upload"></i>
                             <span class="menu-title">Import</span>
-                        </a>
-                    </li>
-                    @endif
-
-                    @if(Auth::user()->role === 'anggota')
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ route('tagihan-saya') }}">
-                            <i class="icon-grid menu-icon mdi mdi-file-document"></i>
-                            <span class="menu-title">Tagihan Saya</span>
                         </a>
                     </li>
                     @endif

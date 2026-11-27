@@ -54,7 +54,17 @@ class KasirController extends Controller
                 'required_if:owner_type,bagian',
                 Rule::exists('bagian', 'id')->where('is_active', true),
             ],
-            'diminta_oleh' => ['nullable', 'string', 'max:100', 'required_if:owner_type,bagian'],
+            'pembeli_user_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('users', 'user_id')->where('is_active', true),
+            ],
+            'peminta_user_id' => [
+                'nullable',
+                'integer',
+                'required_if:owner_type,bagian',
+                Rule::exists('users', 'user_id')->where('is_active', true),
+            ],
             'products' => 'required|array|min:1',
             'products.*.id' => ['required', 'distinct', Rule::exists('products', 'product_id')->where('is_active', true)],
             'products.*.quantity' => 'required|integer|min:1',
@@ -69,9 +79,26 @@ class KasirController extends Controller
         $isPotongGaji = $paymentMethod === 'potong_gaji';
         $ownerType = $isPotongGaji ? $data['owner_type'] : null;
         $ownerId = $ownerType === 'anggota' ? (int) $data['user_id'] : ($ownerType === 'bagian' ? (int) $data['bagian_id'] : null);
-        $dimintaOleh = $ownerType === 'bagian' ? $data['diminta_oleh'] : null;
 
-        $result = DB::transaction(function () use ($data, $paymentMethod, $ownerType, $ownerId, $dimintaOleh, $audit, $kas, $stock) {
+        // The requester must be an active member of the charged bagian (spec §6.3).
+        $peminta = null;
+        if ($ownerType === 'bagian') {
+            $peminta = User::findOrFail((int) $data['peminta_user_id']);
+
+            if ((int) $peminta->bagian_id !== $ownerId) {
+                throw ValidationException::withMessages([
+                    'peminta_user_id' => 'Peminta harus berada di Bagian yang dipilih.',
+                ]);
+            }
+        }
+
+        $pembeliId = $isPotongGaji
+            ? ($ownerType === 'anggota' ? $ownerId : $peminta?->user_id)
+            : (isset($data['pembeli_user_id']) ? (int) $data['pembeli_user_id'] : null);
+        $pemintaId = $ownerType === 'bagian' ? $peminta?->user_id : null;
+        $dimintaOleh = $peminta?->name;
+
+        $result = DB::transaction(function () use ($data, $paymentMethod, $ownerType, $ownerId, $pembeliId, $pemintaId, $dimintaOleh, $audit, $kas, $stock) {
             $ids = collect($data['products'])->pluck('id')->all();
             $products = Product::whereIn('product_id', $ids)
                 ->lockForUpdate()
@@ -124,6 +151,8 @@ class KasirController extends Controller
             $order = Order::create([
                 'order_date' => now(),
                 'user_id' => $ownerType === 'anggota' ? $ownerId : null,
+                'pembeli_user_id' => $pembeliId,
+                'peminta_user_id' => $pemintaId,
                 'diminta_oleh' => $dimintaOleh,
                 'created_by' => auth()->id(),
             ]);
@@ -199,9 +228,10 @@ class KasirController extends Controller
 
             $audit->record('penjualan.dibuat', 'orders', $order->order_id, null, [
                 'order_id' => $order->order_id,
-                'user_id' => $order->user_id,
+                'pembeli_user_id' => $pembeliId,
+                'peminta_user_id' => $pemintaId,
                 'bagian_id' => $ownerType === 'bagian' ? $ownerId : null,
-                'diminta_oleh' => $dimintaOleh,
+                'kasir_id' => auth()->id(),
                 'payment_method' => $paymentMethod,
                 'total' => $totalAmount,
             ]);
@@ -217,6 +247,8 @@ class KasirController extends Controller
                 'total' => $totalAmount,
                 'order_details' => $orderDetails,
                 'owner_label' => $ownerLabel,
+                'pembeli_label' => User::find($pembeliId)?->name,
+                'peminta_label' => $dimintaOleh,
             ];
         });
 
@@ -229,7 +261,10 @@ class KasirController extends Controller
             'total_amount' => $result['total'],
             'owner_type' => $ownerType,
             'owner_label' => $result['owner_label'],
+            'pembeli_label' => $result['pembeli_label'],
+            'peminta_label' => $result['peminta_label'],
             'diminta_oleh' => $dimintaOleh,
+            'kasir' => auth()->user()?->name,
             'order_details' => $result['order_details'],
         ];
 

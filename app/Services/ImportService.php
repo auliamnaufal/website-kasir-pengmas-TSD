@@ -19,7 +19,7 @@ use PhpOffice\PhpSpreadsheet\Spreadsheet;
 class ImportService
 {
     public const EMPLOYEE_HEADERS = [
-        'nomor_anggota', 'nama', 'peran', 'bagian', 'jabatan', 'phone', 'email', 'nik', 'is_active',
+        'nomor_anggota', 'nama', 'peran', 'bagian', 'jabatan', 'phone', 'email', 'is_active',
     ];
 
     public const PRODUCT_HEADERS = [
@@ -70,7 +70,6 @@ class ImportService
         $normalized = [];
         $seen = [];
         $seenEmails = [];
-        $seenNik = [];
         $bagian = Bagian::all()->keyBy(fn ($item) => mb_strtolower($item->nama));
 
         foreach ($rows as $row) {
@@ -121,21 +120,6 @@ class ImportService
                 }
             }
 
-            $nik = trim((string) ($row['nik'] ?? ''));
-            if ($nik !== '') {
-                if (isset($seenNik[$nik])) {
-                    $messages[] = 'nik duplikat di dalam file.';
-                }
-                $seenNik[$nik] = true;
-
-                $nikExists = User::where('nik', $nik)
-                    ->when($nomor !== '', fn ($q) => $q->where('nomor_anggota', '!=', $nomor))
-                    ->exists();
-                if ($nikExists) {
-                    $messages[] = 'nik sudah dipakai akun lain.';
-                }
-            }
-
             $isActive = $this->parseBool($row['is_active'] ?? null, true);
 
             if ($messages) {
@@ -151,7 +135,6 @@ class ImportService
                 'jabatan' => trim((string) ($row['jabatan'] ?? '')) ?: null,
                 'phone' => trim((string) ($row['phone'] ?? '')) ?: null,
                 'email' => $email ?: null,
-                'nik' => $nik ?: null,
                 'is_active' => $isActive,
             ];
         }
@@ -160,7 +143,11 @@ class ImportService
     }
 
     /**
-     * Upsert by nomor_anggota. Existing passwords are never changed.
+     * Upsert by nomor_anggota.
+     *
+     * Rows with `peran = anggota` are data only: no password is created. Only
+     * Admin/Kasir rows get a temporary password (once, when they gain login).
+     * Existing passwords are never overwritten by an import.
      *
      * @return array{created: int, updated: int, passwords: array<int, array{nomor_anggota: string, nama: string, kata_sandi: string}>}
      */
@@ -173,41 +160,47 @@ class ImportService
 
             foreach ($rows as $row) {
                 $existing = User::where('nomor_anggota', $row['nomor_anggota'])->first();
+                $loginRole = in_array($row['role'], User::LOGIN_ROLES, true);
+                $wasLogin = $existing !== null && in_array($existing->role, User::LOGIN_ROLES, true);
+                $plain = $loginRole && ($existing === null || ! $wasLogin || $existing->password === null)
+                    ? Str::password(12)
+                    : null;
+
+                $attributes = [
+                    'name' => $row['name'],
+                    'role' => $row['role'],
+                    'bagian_id' => $row['bagian_id'],
+                    'jabatan' => $row['jabatan'],
+                    'phone' => $row['phone'],
+                    'email' => $row['email'],
+                    'is_active' => $row['is_active'],
+                ];
+
+                if ($plain !== null) {
+                    $attributes['password'] = Hash::make($plain);
+                    $attributes['must_change_password'] = true;
+                } elseif (! $loginRole) {
+                    $attributes['password'] = null;
+                    $attributes['must_change_password'] = false;
+                }
 
                 if ($existing) {
-                    $existing->update([
-                        'name' => $row['name'],
-                        'role' => $row['role'],
-                        'bagian_id' => $row['bagian_id'],
-                        'jabatan' => $row['jabatan'],
-                        'phone' => $row['phone'],
-                        'email' => $row['email'],
-                        'nik' => $row['nik'],
-                        'is_active' => $row['is_active'],
-                    ]);
+                    $existing->update($attributes);
                     $updated++;
                 } else {
-                    $plain = Str::password(12);
-                    User::create([
+                    User::create($attributes + [
                         'nomor_anggota' => $row['nomor_anggota'],
-                        'name' => $row['name'],
-                        'role' => $row['role'],
-                        'bagian_id' => $row['bagian_id'],
-                        'jabatan' => $row['jabatan'],
-                        'phone' => $row['phone'],
-                        'email' => $row['email'],
-                        'nik' => $row['nik'],
-                        'is_active' => $row['is_active'],
-                        'password' => Hash::make($plain),
-                        'must_change_password' => true,
                         'created_by' => $actor->user_id,
                     ]);
+                    $created++;
+                }
+
+                if ($plain !== null) {
                     $passwords[] = [
                         'nomor_anggota' => $row['nomor_anggota'],
                         'nama' => $row['name'],
                         'kata_sandi' => $plain,
                     ];
-                    $created++;
                 }
             }
 
@@ -372,14 +365,14 @@ class ImportService
     {
         $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
-        $headers = $type === 'karyawan' ? self::EMPLOYEE_HEADERS : self::PRODUCT_HEADERS;
+        $headers = $type === 'anggota' ? self::EMPLOYEE_HEADERS : self::PRODUCT_HEADERS;
         $sheet->fromArray($headers, null, 'A1');
         $sheet->getStyle('A1:I1')->getFont()->setBold(true);
         foreach (range('A', 'I') as $column) {
             $sheet->getColumnDimension($column)->setAutoSize(true);
         }
 
-        if ($type === 'karyawan') {
+        if ($type === 'anggota') {
             $bagianSheet = $spreadsheet->createSheet();
             $bagianSheet->setTitle('Daftar Bagian');
             $bagianSheet->fromArray(['nama_bagian'], null, 'A1');

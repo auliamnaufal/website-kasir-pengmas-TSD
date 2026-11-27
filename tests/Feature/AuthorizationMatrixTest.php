@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class AuthorizationMatrixTest extends TestCase
@@ -27,16 +28,21 @@ class AuthorizationMatrixTest extends TestCase
 
         foreach ([
             'admin.dashboard',
+            'admin.monthlyreport',
             'kasir.index',
             'products.index',
             'karyawan.index',
             'jabatan-config.index',
             'bagian.index',
             'audit.index',
+            'import.index',
             'simpan-pinjam.index',
             'kredit.index',
             'simpanan.index',
-            'tagihan-saya',
+            'tagihan.index',
+            'retur.index',
+            'opname.index',
+            'persediaan.harian',
         ] as $route) {
             $this->actingAs($admin)->get(route($route))->assertOk();
         }
@@ -48,43 +54,52 @@ class AuthorizationMatrixTest extends TestCase
 
         foreach ([
             'admin.dashboard',
+            'admin.monthlyreport',
             'kasir.index',
             'products.index',
-            'karyawan.index',
-            'simpan-pinjam.index',
-            'kredit.index',
-            'simpanan.index',
-            'tagihan-saya',
+            'tagihan.index',
+            'retur.index',
+            'opname.index',
         ] as $route) {
             $this->actingAs($kasir)->get(route($route))->assertOk();
         }
 
         foreach ([
+            'karyawan.index',
             'karyawan.create',
             'jabatan-config.index',
             'bagian.index',
             'audit.index',
+            'import.index',
+            'simpan-pinjam.index',
+            'kredit.index',
+            'simpanan.index',
+            'persediaan.harian',
+            'persediaan.rekap',
         ] as $route) {
             $this->actingAs($kasir)->get(route($route))->assertForbidden();
         }
     }
 
-    public function test_anggota_is_limited_to_their_own_tagihan_and_password_page(): void
+    public function test_kasir_cannot_change_product_master_or_financial_corrections(): void
+    {
+        $kasir = $this->user('kasir');
+
+        $this->actingAs($kasir)->post(route('products.store'), [])->assertForbidden();
+        $this->actingAs($kasir)->put(route('products.update', '123456'), [])->assertForbidden();
+        $this->actingAs($kasir)->patch(route('products.nonaktifkan', '123456'))->assertForbidden();
+        $this->actingAs($kasir)->post(route('products.category.store'), [])->assertForbidden();
+        $this->actingAs($kasir)->post(route('tagihan.penyesuaian'), [])->assertForbidden();
+        $this->actingAs($kasir)->post(route('simpan-pinjam.store'), [])->assertForbidden();
+        $this->actingAs($kasir)->post(route('kredit.store'), [])->assertForbidden();
+        $this->actingAs($kasir)->post(route('simpanan.sukarela'), [])->assertForbidden();
+    }
+
+    public function test_anggota_has_no_login_page_and_cannot_reach_the_application(): void
     {
         $anggota = $this->user('anggota');
 
-        $this->actingAs($anggota)->get(route('tagihan-saya'))->assertOk();
-        $this->actingAs($anggota)->get(route('password.edit'))->assertOk();
-
-        foreach ([
-            'admin.dashboard',
-            'kasir.index',
-            'products.index',
-            'karyawan.index',
-            'simpan-pinjam.index',
-            'kredit.index',
-            'simpanan.index',
-        ] as $route) {
+        foreach (['admin.dashboard', 'kasir.index', 'products.index', 'tagihan.index'] as $route) {
             $this->actingAs($anggota)->get(route($route))->assertForbidden();
         }
     }
@@ -93,12 +108,15 @@ class AuthorizationMatrixTest extends TestCase
     {
         $this->get(route('kasir.index'))->assertRedirect(route('login'));
         $this->post(route('kasir.prosespembayaran'), [])->assertRedirect(route('login'));
-        $this->get(route('tagihan-saya'))->assertRedirect(route('login'));
+        $this->get(route('tagihan.index'))->assertRedirect(route('login'));
     }
 
-    public function test_removed_salary_routes_are_gone(): void
+    public function test_removed_anggota_and_legacy_routes_are_gone(): void
     {
-        $this->assertFalse(\Illuminate\Support\Facades\Route::has('karyawan.update-gaji-jabatan'));
-        $this->assertFalse(\Illuminate\Support\Facades\Route::has('karyawan.destroy'));
+        $this->assertFalse(Route::has('tagihan-saya'));
+        $this->assertFalse(Route::has('import.karyawan'));
+        $this->assertFalse(Route::has('kasir.cetakstruk'));
+        $this->assertFalse(Route::has('karyawan.update-gaji-jabatan'));
+        $this->assertFalse(Route::has('karyawan.destroy'));
     }
 }

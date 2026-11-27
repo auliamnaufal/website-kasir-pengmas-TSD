@@ -20,7 +20,6 @@ class UserSeeder extends Seeder
             'email' => 'admin@example.com',
             'password' => Hash::make('password'),
             'role' => 'admin',
-            'nik' => '3200000000000001',
             'jabatan' => 'Direksi',
             'must_change_password' => false,
         ]);
@@ -31,7 +30,6 @@ class UserSeeder extends Seeder
             'email' => 'karyawan@example.com',
             'password' => Hash::make('password'),
             'role' => 'kasir',
-            'nik' => '3200000000000002',
             'jabatan' => 'Staff',
             'must_change_password' => false,
         ]);

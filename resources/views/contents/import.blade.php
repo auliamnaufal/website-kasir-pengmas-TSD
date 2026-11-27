@@ -96,19 +96,20 @@
         <div class="col-md-6">
             <div class="card mb-4">
                 <div class="card-header d-flex justify-content-between">
-                    <span>Import Karyawan / Anggota</span>
-                    <a class="btn btn-sm btn-outline-light" href="{{ route('import.template', 'karyawan') }}">Template XLSX</a>
+                    <span>Import Anggota</span>
+                    <a class="btn btn-sm btn-outline-light" href="{{ route('import.template', 'anggota') }}">Template XLSX</a>
                 </div>
                 <div class="card-body">
-                    <form method="POST" action="{{ route('import.karyawan') }}" enctype="multipart/form-data">
+                    <form method="POST" action="{{ route('import.anggota') }}" enctype="multipart/form-data">
                         @csrf
                         <div class="mb-2">
                             <label class="form-label">File (XLSX/CSV, maks. 2 MB)</label>
                             <input type="file" name="file" class="form-control" accept=".xlsx,.xls,.csv" required>
                         </div>
                         <p class="text-muted small mb-2">
-                            Kolom: nomor_anggota, nama, peran, bagian, jabatan, phone, email, nik, is_active.
-                            Upsert berdasarkan nomor_anggota; kata sandi lama tidak diubah.
+                            Kolom: nomor_anggota, nama, peran, bagian, jabatan, phone, email, is_active.
+                            Baris <code>peran=anggota</code> tidak membuat kata sandi; baris Kasir/Admin mendapat
+                            Kata Sandi Sementara. Upsert berdasarkan nomor_anggota.
                         </p>
                         <button name="mode" value="periksa" class="btn btn-outline-primary">Periksa (dry-run)</button>
                         <button name="mode" value="simpan" class="btn btn-primary">Simpan</button>
@@ -162,7 +163,7 @@
                     @forelse($batches as $batch)
                         <tr>
                             <td>{{ $batch->created_at?->format('d-m-Y H:i') }}</td>
-                            <td>{{ $batch->type }}</td>
+                            <td>{{ $batch->type === 'karyawan' ? 'anggota' : $batch->type }}</td>
                             <td>{{ $batch->mode }}</td>
                             <td>{{ $batch->file_name }}</td>
                             <td class="text-end">{{ $batch->total_rows }}</td>

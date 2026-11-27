@@ -4,8 +4,14 @@
 <div class="container-fluid mt-4">
     <div class="card">
         <div class="card-header bg-secondary text-white d-flex justify-content-between">
-            <span>Opname {{ $opname->period }} — {{ $opname->status === 'approved' ? 'Disetujui' : 'Draft' }}</span>
-            <a href="{{ route('opname.index') }}" class="btn btn-sm btn-light">Kembali</a>
+            <span>Opname {{ $opname->period }} — {{ $opname->status === 'approved' ? 'Disetujui' : 'Draft' }} · Dibuat oleh {{ $opname->creator?->name ?? '-' }}</span>
+            <div>
+                @if($opname->status === 'approved' && auth()->user()->role === 'admin')
+                    <a href="{{ route('opname.export', $opname) }}" class="btn btn-sm btn-light">Export XLSX</a>
+                    <a href="{{ route('opname.cetak', $opname) }}" target="_blank" class="btn btn-sm btn-light">Cetak</a>
+                @endif
+                <a href="{{ route('opname.index') }}" class="btn btn-sm btn-light">Kembali</a>
+            </div>
         </div>
         <div class="card-body">
             @if(session('success'))

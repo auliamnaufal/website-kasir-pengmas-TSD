@@ -66,6 +66,22 @@ class KasirPaymentTest extends TestCase
             'payment_amount' => 30000,
         ]);
         $this->assertNull(Order::first()->user_id);
+        $this->assertNull(Order::first()->pembeli_user_id);
+    }
+
+    public function test_cash_payment_can_record_a_known_member_buyer(): void
+    {
+        $product = $this->makeProduct();
+        $pembeli = $this->anggota('Pembeli Tunai');
+
+        $this->actingAs($this->kasir())->postJson(route('kasir.prosespembayaran'), [
+            'payment_method' => 'Pembayaran Tunai',
+            'pembeli_user_id' => $pembeli->user_id,
+            'products' => [['id' => $product->product_id, 'quantity' => 1]],
+        ])->assertOk()->assertJsonPath('receipt.pembeli_label', 'Pembeli Tunai');
+
+        $this->assertSame($pembeli->user_id, Order::first()->pembeli_user_id);
+        $this->assertDatabaseCount('piutang', 0);
     }
 
     public function test_qris_payment_is_stored_as_qris_not_credit_card(): void
@@ -118,5 +134,6 @@ class KasirPaymentTest extends TestCase
         $response->assertOk();
         $this->assertDatabaseHas('payments', ['payment_method' => 'potong_gaji']);
         $this->assertSame($anggota->user_id, Order::first()->user_id);
+        $this->assertSame($anggota->user_id, Order::first()->pembeli_user_id);
     }
 }

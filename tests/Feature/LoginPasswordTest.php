@@ -27,7 +27,6 @@ class LoginPasswordTest extends TestCase
     {
         $admin = $this->user('admin', ['nomor_anggota' => 'ADM1']);
         $kasir = $this->user('kasir', ['nomor_anggota' => 'KSR1']);
-        $anggota = $this->user('anggota', ['nomor_anggota' => 'ANG1']);
 
         $this->post(route('login.submit'), ['nomor_anggota' => 'ADM1', 'password' => 'password'])
             ->assertRedirect(route('admin.dashboard'));
@@ -35,13 +34,30 @@ class LoginPasswordTest extends TestCase
 
         $this->post(route('login.submit'), ['nomor_anggota' => 'KSR1', 'password' => 'password'])
             ->assertRedirect(route('kasir.index'));
-        auth()->logout();
+
+        $this->assertAuthenticatedAs($kasir);
+        $this->assertNotSame($admin->user_id, $kasir->user_id);
+    }
+
+    public function test_anggota_row_cannot_log_in_even_with_a_stale_password(): void
+    {
+        $anggota = $this->user('anggota', ['nomor_anggota' => 'ANG1']);
 
         $this->post(route('login.submit'), ['nomor_anggota' => 'ANG1', 'password' => 'password'])
-            ->assertRedirect(route('tagihan-saya'));
+            ->assertSessionHasErrors('nomor_anggota');
 
-        $this->assertAuthenticatedAs($anggota);
-        $this->assertNotSame($admin->user_id, $kasir->user_id);
+        $this->assertGuest();
+        $this->assertNotNull($anggota->password);
+    }
+
+    public function test_account_without_password_cannot_log_in(): void
+    {
+        $this->user('kasir', ['nomor_anggota' => 'KSR-NULL', 'password' => null]);
+
+        $this->post(route('login.submit'), ['nomor_anggota' => 'KSR-NULL', 'password' => 'apa-saja'])
+            ->assertSessionHasErrors('nomor_anggota');
+
+        $this->assertGuest();
     }
 
     public function test_inactive_account_cannot_log_in(): void
@@ -76,7 +92,7 @@ class LoginPasswordTest extends TestCase
         ]);
 
         $this->actingAs($user)->get(route('kasir.index'))->assertRedirect(route('password.edit'));
-        $this->actingAs($user)->get(route('tagihan-saya'))->assertRedirect(route('password.edit'));
+        $this->actingAs($user)->get(route('admin.dashboard'))->assertRedirect(route('password.edit'));
     }
 
     public function test_user_can_change_their_password(): void

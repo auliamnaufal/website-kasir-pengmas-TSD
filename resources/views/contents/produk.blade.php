@@ -27,9 +27,11 @@
         <!-- Header Card -->
         <div class="d-flex justify-content-between align-items-center mb-4">
             <h3 class="text-primary fw-bold">Kategori Produk</h3>
+            @if(auth()->user()->role === 'admin')
             <button type="button" class="btn btn-success btn-icon-text text-white" data-bs-toggle="modal" data-bs-target="#addCategoryModal">
                 <i class="mdi mdi-loupe btn-icon-prepend"></i>Tambah Kategori
             </button>
+            @endif
         </div>
 
         <!-- Tabel Kategori -->
@@ -57,6 +59,7 @@
                                 data-bs-target="#productDetailModal{{ $category->category_id }}">
                                 <i class="mdi mdi-eye btn-icon-prepend"></i> Lihat Produk
                             </button>
+                            @if(auth()->user()->role === 'admin')
                             <!-- Tombol Delete -->
                             <button class="btn btn-sm btn-danger delete-category" 
                                 data-id="{{ $category->category_id }}" 
@@ -64,6 +67,7 @@
                                 data-product-count="{{ $category->products->count() }}">
                                 <i class="mdi mdi-delete btn-icon-prepend"></i> Hapus
                             </button>
+                            @endif
                         </td>
                     </tr>
                     @endforeach
@@ -98,7 +102,7 @@
                                 cancelButtonText: 'Batal'
                             }).then((result) => {
                                 if (result.isConfirmed) {
-                                    fetch(`/kelola/produk/category/${categoryId}`, {
+                                    fetch(`{{ url('/admin/kelola/produk/category') }}/${categoryId}`, {
                                         method: 'DELETE',
                                         headers: {
                                             'X-CSRF-TOKEN': '{{ csrf_token() }}',
@@ -164,9 +168,11 @@
                 </div>
             </div>
 
+            @if(auth()->user()->role === 'admin')
             <button type="button" class="btn btn-success btn-icon-text text-white" data-bs-toggle="modal" data-bs-target="#addProductModal">
                 <i class="mdi mdi-loupe btn-icon-prepend"></i>Tambah Produk
             </button>
+            @endif
         </div>
 
         <div class="table-responsive scrollable-table-container mt-2">
@@ -188,6 +194,7 @@
                         <td>{{ $product->quantity_in_stock }}</td>
                         <td>Rp{{ number_format($product->harga_jual, 0, '.', '.') }}</td>
                         <td>
+                            @if(auth()->user()->role === 'admin')
                             <!-- Tombol Edit -->
                             <a href="#" data-bs-toggle="modal" data-bs-target="#editProductModal{{ $product->product_id }}" class="btn btn-sm btn-warning text-white me-2">
                                 <i class="mdi mdi-pencil"></i> Edit
@@ -199,6 +206,7 @@
                             </button>
                             @else
                             <span class="badge bg-secondary">Nonaktif</span>
+                            @endif
                             @endif
                             <!-- Tombol Tambah Stok -->
                             <button class="btn btn-success btn-sm tambah-stok" data-bs-toggle="modal" data-bs-target="#stokModal" data-mode="tambah" data-kode="{{ $product->product_id }}" data-nama="{{ $product->product_name }}">
@@ -219,6 +227,7 @@
                         </td>
                     </tr>
 
+                    @if(auth()->user()->role === 'admin')
                     <!-- Modal Edit Produk -->
                     <div class="modal fade" id="editProductModal{{ $product->product_id }}" tabindex="-1" aria-labelledby="editProductModalLabel{{ $product->product_id }}" aria-hidden="true">
                         <div class="modal-dialog">
@@ -309,6 +318,7 @@
                             </div>
                         </div>
                     </div>
+                    @endif
                     @endforeach
                 </tbody>
             </table>
@@ -316,6 +326,7 @@
     </div>
 </div>
 
+@if(auth()->user()->role === 'admin')
 <!-- Modal untuk Tambah Kategori -->
 <div class="modal fade" id="addCategoryModal" tabindex="-1" aria-labelledby="addCategoryModalLabel" aria-hidden="true">
     <div class="modal-dialog">
@@ -428,6 +439,7 @@
         </div>
     </div>
 </div>
+@endif
 
 <!-- Modal untuk Tambah/Kurang Stok -->
 <div class="modal fade" id="stokModal" tabindex="-1" aria-labelledby="stokModalLabel" aria-hidden="true">
@@ -725,7 +737,7 @@
                     if (result.isConfirmed) {
                         const form = document.createElement('form');
                         form.method = 'POST';
-                        form.action = `/kelola/produk/${productId}/nonaktifkan`;
+                        form.action = `{{ url('/admin/kelola/produk') }}/${productId}/nonaktifkan`;
                         form.innerHTML = `
                             @csrf
                             @method('PATCH')
@@ -806,6 +818,7 @@
                             <td>${product.quantity_in_stock}</td>
                             <td>Rp${parseInt(product.harga_jual).toLocaleString('id-ID')}</td>
                             <td>
+                                @if(auth()->user()->role === 'admin')
                                 <!-- Tombol Edit -->
                                 <a href="#" data-bs-toggle="modal" data-bs-target="#editProductModal${ product.product_id }" class="btn btn-sm btn-warning text-white me-2">
                                     <i class="mdi mdi-pencil"></i> Edit
@@ -814,6 +827,7 @@
                                 <button class="btn btn-sm btn-danger nonaktifkan-product" data-id="${ product.product_id }" data-name="${ escapeHtml(product.product_name) }">
                                     <i class="mdi mdi-close-circle"></i> Nonaktifkan
                                 </button>
+                                @endif
                                 <!-- Tombol Tambah Stok -->
                                 <button class="btn btn-success btn-sm tambah-stok" data-bs-toggle="modal" data-bs-target="#stokModal" data-mode="tambah" data-kode="${ product.product_id }" data-nama="${ escapeHtml(product.product_name) }">
                                     Tambah Stok

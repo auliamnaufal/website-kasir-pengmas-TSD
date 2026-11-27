@@ -78,7 +78,7 @@
                             <td>{{ $row['product']?->product_name }}</td>
                             <td>#{{ $row['batch']->id }}</td>
                             <td>{{ $row['batch']->expiry_date?->format('d-m-Y') }}</td>
-                            <td class="text-end">{{ $row['batch']->qty_remaining }}</td>
+                            <td class="text-end">{{ $row['remaining'] }}</td>
                             <td class="text-end">Rp {{ number_format($row['value'], 0, ',', '.') }}</td>
                             <td class="text-end">{{ $row['days_left'] }}</td>
                             <td>{{ $row['expired'] ? 'Kedaluwarsa' : 'Mendekati' }}</td>

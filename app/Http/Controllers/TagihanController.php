@@ -37,7 +37,7 @@ class TagihanController extends Controller
         return view('contents.tagihan.index', [
             'groups' => $groups,
             'filters' => $filters,
-            'anggotaOptions' => User::aktif()->orderBy('name')->get(),
+            'anggotaOptions' => User::aktif()->select('user_id', 'name', 'nomor_anggota')->orderBy('name')->get(),
             'bagianOptions' => Bagian::orderBy('nama')->get(),
             'periodeSekarang' => Piutang::periodFor(now()),
         ]);
@@ -103,6 +103,8 @@ class TagihanController extends Controller
             $sheet->getColumnDimension($column)->setAutoSize(true);
         }
 
+        $this->writeDetailSheet($spreadsheet, $filters);
+
         $writer = new Xlsx($spreadsheet);
         $filename = 'tagihan-'.now()->format('Ymd-His').'.xlsx';
 
@@ -128,7 +130,7 @@ class TagihanController extends Controller
             ->orderBy('id')
             ->get();
 
-        $payments = Payment::with(['order.creator', 'order.orderDetails.product'])
+        $payments = Payment::with(['order.creator', 'order.pembeli', 'order.peminta', 'order.orderDetails.product'])
             ->whereIn('payment_id', $rows->where('source_type', 'pembelian')->pluck('source_id'))
             ->get()
             ->keyBy('payment_id');
@@ -140,6 +142,7 @@ class TagihanController extends Controller
                 'piutang' => $row,
                 'order' => $payment?->order,
                 'items' => $payment?->order?->orderDetails ?? collect(),
+                'peminta' => $payment?->order?->pemintaLabel(),
             ];
         });
 
@@ -158,13 +161,61 @@ class TagihanController extends Controller
         ]);
     }
 
+    /** Printable Tagihan Perkantoran with a signature column per Peminta. */
+    public function cetak(Request $request)
+    {
+        $data = $request->validate([
+            'owner_type' => ['required', Rule::in(['anggota', 'bagian'])],
+            'owner_id' => ['required', 'integer'],
+            'period' => ['required', 'string', 'regex:/^\d{4}-\d{2}$/'],
+        ]);
+
+        $rows = $this->tagihan->ownerQuery($data['owner_type'], (int) $data['owner_id'])
+            ->tagihan()
+            ->with(['user', 'bagian'])
+            ->where('period', $data['period'])
+            ->orderBy('id')
+            ->get();
+
+        $payments = Payment::with(['order.creator', 'order.pembeli', 'order.peminta', 'order.orderDetails.product'])
+            ->whereIn('payment_id', $rows->where('source_type', 'pembelian')->pluck('source_id'))
+            ->get()
+            ->keyBy('payment_id');
+
+        $detailRows = $rows->map(function (Piutang $row) use ($payments) {
+            $payment = $row->source_type === 'pembelian' ? $payments->get($row->source_id) : null;
+
+            return [
+                'piutang' => $row,
+                'order' => $payment?->order,
+                'items' => $payment?->order?->orderDetails ?? collect(),
+                'peminta' => $payment?->order?->pemintaLabel(),
+                'kasir' => $payment?->order?->creator?->name,
+            ];
+        });
+
+        $owner = $data['owner_type'] === 'anggota'
+            ? User::find($data['owner_id'])
+            : Bagian::find($data['owner_id']);
+
+        return view('contents.tagihan.cetak', [
+            'rows' => $detailRows,
+            'ownerType' => $data['owner_type'],
+            'ownerLabel' => $data['owner_type'] === 'anggota' ? $owner?->name : $owner?->nama,
+            'ownerNumber' => $data['owner_type'] === 'anggota' ? $owner?->nomor_anggota : null,
+            'period' => $data['period'],
+            'total' => round((float) $rows->sum('amount'), 2),
+            'pemintaList' => $detailRows->pluck('peminta')->filter()->unique()->values(),
+        ]);
+    }
+
     public function pelunasan(Request $request)
     {
         $data = $request->validate([
             'owner_type' => ['required', Rule::in(['anggota', 'bagian'])],
             'owner_id' => ['required', 'integer'],
             'period' => ['required', 'string', 'regex:/^\d{4}-\d{2}$/'],
-            'method' => ['required', Rule::in(['tunai', 'transfer'])],
+            'method' => ['required', Rule::in(['tunai', 'transfer', 'potong_gaji'])],
             'paid_at' => ['nullable', 'date'],
             'note' => ['nullable', 'string', 'max:255'],
         ]);
@@ -214,5 +265,95 @@ class TagihanController extends Controller
                 'period' => $data['period'],
             ])
             ->with('success', 'Penyesuaian tagihan dicatat.');
+    }
+
+    /**
+     * Satu baris per item; penyesuaian/angsuran memakai satu baris nominal.
+     * Filter Bagian/periode/status dari halaman export tetap dihormati.
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    private function writeDetailSheet(Spreadsheet $spreadsheet, array $filters): void
+    {
+        $query = Piutang::tagihan()
+            ->with(['user', 'bagian'])
+            ->orderByDesc('period')
+            ->orderBy('id');
+
+        if (! empty($filters['period'])) {
+            $query->where('period', $filters['period']);
+        }
+        if (! empty($filters['owner_type']) && isset($filters['owner_id'])) {
+            if ($filters['owner_type'] === 'bagian') {
+                $query->where('bagian_id', (int) $filters['owner_id'])->whereNull('user_id');
+            } else {
+                $query->where('user_id', (int) $filters['owner_id'])->whereNull('bagian_id');
+            }
+        }
+        if (($filters['status'] ?? null) === 'lunas') {
+            $query->where('status', 'lunas');
+        } elseif (($filters['status'] ?? null) === 'belum_lunas') {
+            $query->where('status', 'belum_lunas');
+        }
+
+        $rows = $query->get();
+        $payments = Payment::with(['order.creator', 'order.pembeli', 'order.peminta', 'order.orderDetails.product'])
+            ->whereIn('payment_id', $rows->where('source_type', 'pembelian')->pluck('source_id'))
+            ->get()
+            ->keyBy('payment_id');
+
+        $sheet = $spreadsheet->createSheet();
+        $sheet->setTitle('Rincian');
+        $sheet->fromArray([
+            'Pemilik', 'Jenis', 'Nomor', 'Periode', 'Tanggal', 'Sumber', 'Keterangan',
+            'Peminta', 'Kasir', 'Barang', 'Qty', 'Harga', 'Nominal', 'Metode', 'Status',
+        ], null, 'A1');
+
+        $row = 2;
+        foreach ($rows as $piutang) {
+            $payment = $piutang->source_type === 'pembelian' ? $payments->get($piutang->source_id) : null;
+            $order = $payment?->order;
+            $items = $order?->orderDetails ?? collect();
+            $base = [
+                $piutang->ownerName(),
+                $piutang->ownerType() === 'anggota' ? 'Anggota' : 'Bagian',
+                $piutang->ownerNumber() ?? '-',
+                $piutang->period,
+                $piutang->created_at?->format('Y-m-d') ?? '-',
+                $piutang->sourceLabel(),
+                $piutang->keterangan ?? '-',
+                $order?->pemintaLabel() ?? '-',
+                $order?->creator?->name ?? '-',
+            ];
+
+            if ($items->isEmpty()) {
+                $sheet->fromArray(array_merge($base, ['-', 0, 0, (float) $piutang->amount, $payment?->payment_method ?? '-', $piutang->status === 'lunas' ? 'Lunas' : 'Belum lunas']), null, 'A'.$row);
+                $row++;
+
+                continue;
+            }
+
+            foreach ($items as $item) {
+                $sheet->fromArray(array_merge($base, [
+                    $item->product?->product_name ?? $item->product_id,
+                    (int) $item->quantity,
+                    (float) $item->unit_price,
+                    (float) $item->unit_price * (int) $item->quantity,
+                    $payment?->payment_method ?? '-',
+                    $piutang->status === 'lunas' ? 'Lunas' : 'Belum lunas',
+                ]), null, 'A'.$row);
+                foreach (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'N', 'O'] as $column) {
+                    $cell = $sheet->getCell($column.$row);
+                    $cell->setValueExplicit((string) $cell->getValue(), DataType::TYPE_STRING);
+                }
+                $row++;
+            }
+        }
+
+        $sheet->getStyle('A1:O1')->getFont()->setBold(true);
+        $sheet->getStyle('M2:M'.$row)->getNumberFormat()->setFormatCode('#,##0');
+        foreach (range('A', 'O') as $column) {
+            $sheet->getColumnDimension($column)->setAutoSize(true);
+        }
     }
 }

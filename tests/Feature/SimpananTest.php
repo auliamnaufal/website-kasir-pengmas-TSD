@@ -19,7 +19,7 @@ class SimpananTest extends TestCase
         parent::setUp();
         Carbon::setTestNow('2026-01-20 09:00:00');
         foreach ([['Staff', 1, 100000], ['Kasubag', 2, 150000], ['Kabag', 3, 200000], ['Direksi', 4, 250000]] as [$jabatan, $level, $wajib]) {
-            JabatanConfig::create(['jabatan' => $jabatan, 'level' => $level, 'simpanan_wajib' => $wajib, 'max_potongan_persen' => 50]);
+            JabatanConfig::create(['jabatan' => $jabatan, 'level' => $level, 'simpanan_wajib' => $wajib]);
         }
     }
 

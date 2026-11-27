@@ -4,19 +4,31 @@
 <div class="container-fluid mt-4">
     <div class="card">
         <div class="card-header bg-secondary text-white d-flex justify-content-between">
-            <span>Rekap Persediaan — {{ $bulan->format('Y-m') }}</span>
+            <span>Rekap Persediaan — {{ $dari->format('Y-m-d') }} s/d {{ $sampai->format('Y-m-d') }}</span>
             <div>
-                <a href="{{ route('persediaan.export', ['bulan' => $bulan->format('Y-m')]) }}" class="btn btn-sm btn-light">Export XLSX</a>
-                <button type="button" class="btn btn-sm btn-light" onclick="window.print()">Cetak</button>
+                <a href="{{ route('persediaan.export', ['dari' => $dari->format('Y-m-d'), 'sampai' => $sampai->format('Y-m-d')]) }}" class="btn btn-sm btn-light">Export XLSX</a>
+                <a href="{{ route('persediaan.cetak', ['dari' => $dari->format('Y-m-d'), 'sampai' => $sampai->format('Y-m-d')]) }}" target="_blank" class="btn btn-sm btn-light">Cetak</a>
+                <button type="button" class="btn btn-sm btn-light" onclick="window.print()">Cetak Halaman</button>
             </div>
         </div>
         <div class="card-body">
-            <form method="GET" class="row g-2 align-items-end mb-4">
-                <div class="col-md-3">
+            <form method="GET" class="row g-2 align-items-end mb-2">
+                <div class="col-md-2">
                     <label class="form-label">Bulan</label>
                     <input type="month" name="bulan" class="form-control" value="{{ $bulan->format('Y-m') }}">
                 </div>
-                <div class="col-md-2"><button class="btn btn-primary">Tampilkan</button></div>
+                <div class="col-md-2"><button class="btn btn-primary">Tampilkan Bulan</button></div>
+            </form>
+            <form method="GET" class="row g-2 align-items-end mb-4">
+                <div class="col-md-2">
+                    <label class="form-label">Dari</label>
+                    <input type="date" name="dari" class="form-control" value="{{ request('dari', $dari->format('Y-m-d')) }}">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Sampai</label>
+                    <input type="date" name="sampai" class="form-control" value="{{ request('sampai', $sampai->format('Y-m-d')) }}">
+                </div>
+                <div class="col-md-2"><button class="btn btn-outline-primary">Tampilkan Rentang</button></div>
             </form>
 
             <h6>Ringkasan</h6>
@@ -89,7 +101,7 @@
                             <td>{{ $row['product']?->product_name }}</td>
                             <td>#{{ $row['batch']->id }}</td>
                             <td>{{ $row['batch']->expiry_date?->format('d-m-Y') }}</td>
-                            <td class="text-end">{{ $row['batch']->qty_remaining }}</td>
+                            <td class="text-end">{{ $row['remaining'] }}</td>
                             <td class="text-end">Rp {{ number_format($row['value'], 0, ',', '.') }}</td>
                             <td class="text-end">{{ $row['days_left'] }}</td>
                             <td>{{ $row['expired'] ? 'Kedaluwarsa' : 'Mendekati' }}</td>

@@ -14,6 +14,7 @@ class User extends Authenticatable
     public const ROLES = ['admin', 'kasir', 'anggota'];
 
     protected $table = 'users';
+
     protected $primaryKey = 'user_id';
 
     protected $fillable = [
@@ -23,7 +24,6 @@ class User extends Authenticatable
         'phone',
         'password',
         'role',
-        'nik',
         'jabatan',
         'bagian_id',
         'is_active',
@@ -79,12 +79,21 @@ class User extends Authenticatable
         return (int) ($this->jabatanConfig?->level ?? 0);
     }
 
+    public const LOGIN_ROLES = ['admin', 'kasir'];
+
+    /** Only Admin and Kasir may authenticate; anggota rows are data only. */
+    public function canLogin(): bool
+    {
+        return in_array($this->role, self::LOGIN_ROLES, true)
+            && $this->password !== null
+            && $this->is_active;
+    }
+
     public function getHomeRouteAttribute(): string
     {
         return match ($this->role) {
             'admin' => route('admin.dashboard'),
             'kasir' => route('kasir.index'),
-            'anggota' => route('tagihan-saya'),
             default => route('login'),
         };
     }

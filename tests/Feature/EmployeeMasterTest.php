@@ -29,19 +29,16 @@ class EmployeeMasterTest extends TestCase
             'jabatan' => 'Staff',
             'level' => 1,
             'simpanan_wajib' => 100000,
-            'max_potongan_persen' => 50,
         ]);
     }
 
-    public function test_admin_creates_account_with_manual_nomor_anggota_and_default_role_anggota(): void
+    public function test_admin_creates_member_data_with_manual_nomor_anggota_and_no_login_password(): void
     {
         $admin = $this->admin();
 
         $response = $this->actingAs($admin)->post(route('karyawan.store'), [
             'nomor_anggota' => 'ANG00123',
             'name' => 'Budi',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
         ]);
 
         $response->assertRedirect(route('karyawan.index'));
@@ -51,9 +48,26 @@ class EmployeeMasterTest extends TestCase
             'name' => 'Budi',
             'role' => 'anggota',
             'is_active' => true,
-            'must_change_password' => true,
+            'must_change_password' => false,
             'created_by' => $admin->user_id,
         ]);
+        $this->assertNull(User::where('nomor_anggota', 'ANG00123')->firstOrFail()->password);
+    }
+
+    public function test_admin_creating_a_kasir_gets_a_temporary_password(): void
+    {
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->post(route('karyawan.store'), [
+            'nomor_anggota' => 'KSR001',
+            'name' => 'Kasir Baru',
+            'role' => 'kasir',
+        ])->assertRedirect(route('karyawan.index'))->assertSessionHas('temporary_password');
+
+        $user = User::where('nomor_anggota', 'KSR001')->firstOrFail();
+        $this->assertSame('kasir', $user->role);
+        $this->assertNotNull($user->password);
+        $this->assertTrue($user->must_change_password);
     }
 
     public function test_nomor_anggota_is_required_and_unique(): void
@@ -62,8 +76,6 @@ class EmployeeMasterTest extends TestCase
 
         $this->actingAs($admin)->post(route('karyawan.store'), [
             'name' => 'Tanpa Nomor',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
         ])->assertSessionHasErrors('nomor_anggota');
 
         User::create([
@@ -76,25 +88,21 @@ class EmployeeMasterTest extends TestCase
         $this->actingAs($admin)->post(route('karyawan.store'), [
             'nomor_anggota' => 'ANG1',
             'name' => 'Duplikat',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
         ])->assertSessionHasErrors('nomor_anggota');
 
         $this->assertDatabaseMissing('users', ['name' => 'Duplikat']);
     }
 
-    public function test_email_and_nik_are_optional(): void
+    public function test_email_is_optional_and_nik_is_gone(): void
     {
         $this->actingAs($this->admin())->post(route('karyawan.store'), [
             'nomor_anggota' => 'ANG002',
             'name' => 'Tanpa Kontak',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
         ])->assertRedirect(route('karyawan.index'));
 
         $user = User::where('nomor_anggota', 'ANG002')->firstOrFail();
         $this->assertNull($user->email);
-        $this->assertNull($user->nik);
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('users', 'nik'));
     }
 
     public function test_nomor_anggota_cannot_be_changed_after_creation(): void
@@ -168,7 +176,7 @@ class EmployeeMasterTest extends TestCase
             'nomor_anggota' => 'ANG006',
             'name' => 'Budi',
             'password' => bcrypt('password'),
-            'role' => 'anggota',
+            'role' => 'kasir',
             'must_change_password' => false,
         ]);
 
@@ -181,7 +189,48 @@ class EmployeeMasterTest extends TestCase
         $this->assertNotSame('password', $user->fresh()->password);
     }
 
-    public function test_kasir_can_view_the_account_list_but_cannot_create_or_update(): void
+    public function test_reset_is_rejected_for_a_member_without_login(): void
+    {
+        $admin = $this->admin();
+        $user = User::create([
+            'nomor_anggota' => 'ANG-NOLOGIN',
+            'name' => 'Anggota',
+            'role' => 'anggota',
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('karyawan.reset-password', $user->user_id))
+            ->assertSessionHasErrors('role');
+
+        $this->assertNull($user->fresh()->password);
+    }
+
+    public function test_admin_promotes_a_member_to_kasir_with_the_same_row(): void
+    {
+        $admin = $this->admin();
+        $bagian = Bagian::create(['nama' => 'Umum', 'is_active' => true]);
+        $user = User::create([
+            'nomor_anggota' => 'ANG-PROMOTE',
+            'name' => 'Promosi',
+            'role' => 'anggota',
+            'bagian_id' => $bagian->id,
+        ]);
+
+        $this->actingAs($admin)->put(route('karyawan.update', $user->user_id), [
+            'name' => 'Promosi',
+            'role' => 'kasir',
+            'bagian_id' => $bagian->id,
+            'is_active' => '1',
+        ])->assertRedirect(route('karyawan.index'))->assertSessionHas('temporary_password');
+
+        $this->assertDatabaseCount('users', 2);
+        $user->refresh();
+        $this->assertSame('kasir', $user->role);
+        $this->assertNotNull($user->password);
+        $this->assertTrue($user->must_change_password);
+    }
+
+    public function test_kasir_cannot_view_or_manage_member_data(): void
     {
         $kasir = User::create([
             'nomor_anggota' => 'ANG007',
@@ -193,11 +242,10 @@ class EmployeeMasterTest extends TestCase
         $target = User::create([
             'nomor_anggota' => 'ANG008',
             'name' => 'Target',
-            'password' => bcrypt('password'),
             'role' => 'anggota',
         ]);
 
-        $this->actingAs($kasir)->get(route('karyawan.index'))->assertOk();
+        $this->actingAs($kasir)->get(route('karyawan.index'))->assertForbidden();
         $this->actingAs($kasir)->get(route('karyawan.create'))->assertForbidden();
         $this->actingAs($kasir)->post(route('karyawan.store'), [])->assertForbidden();
         $this->actingAs($kasir)->put(route('karyawan.update', $target->user_id), [])->assertForbidden();
@@ -247,6 +295,8 @@ class EmployeeMasterTest extends TestCase
         $response->assertSee('name="phone"', false);
         $response->assertSee('name="bagian_id"', false);
         $response->assertDontSee('name="gaji"', false);
+        $response->assertDontSee('name="nik"', false);
+        $response->assertDontSee('name="password"', false);
         $response->assertSee('name="jabatan"', false);
     }
 }

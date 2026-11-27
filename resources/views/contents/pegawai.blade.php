@@ -6,9 +6,9 @@
         <div class="col-12">
             <div class="card mt-4">
                 <div class="card-header bg-secondary text-white d-flex justify-content-between align-items-center">
-                    <h5 class="mb-0">Daftar Akun</h5>
+                    <h5 class="mb-0">Data Anggota</h5>
                     @if(Auth::user()->role === 'admin')
-                        <a href="{{ route('karyawan.create') }}" class="btn btn-primary btn-sm">Tambah Akun</a>
+                        <a href="{{ route('karyawan.create') }}" class="btn btn-primary btn-sm">Tambah Anggota</a>
                     @endif
                 </div>
                 <div class="card-body">
@@ -65,11 +65,13 @@
                                                 <button class="btn btn-primary btn-sm" data-bs-toggle="modal"
                                                     data-bs-target="#editModal{{ $karyawan->user_id }}">Edit</button>
 
+                                                @if(in_array($karyawan->role, \App\Models\User::LOGIN_ROLES, true))
                                                 <form action="{{ route('karyawan.reset-password', $karyawan->user_id) }}" method="POST"
                                                     class="d-inline" onsubmit="return confirm('Reset kata sandi {{ $karyawan->name }}?')">
                                                     @csrf
                                                     <button type="submit" class="btn btn-warning btn-sm">Reset Sandi</button>
                                                 </form>
+                                                @endif
 
                                                 @if($karyawan->is_active && $karyawan->user_id !== Auth::id())
                                                     <form action="{{ route('karyawan.nonaktifkan', $karyawan->user_id) }}" method="POST"
@@ -113,6 +115,10 @@
                                                                     <option value="{{ $role }}" @selected($karyawan->role === $role)>{{ ucfirst($role) }}</option>
                                                                 @endforeach
                                                             </select>
+                                                            <small class="text-muted">
+                                                                Mengubah peran menjadi Kasir/Admin membuat Kata Sandi Sementara;
+                                                                mengubah ke Anggota menghapus akses login.
+                                                            </small>
                                                         </div>
                                                         <div class="mb-3">
                                                             <label class="form-label">Email (opsional)</label>
@@ -121,10 +127,6 @@
                                                         <div class="mb-3">
                                                             <label class="form-label">Telepon (opsional)</label>
                                                             <input type="text" name="phone" class="form-control" value="{{ $karyawan->phone }}">
-                                                        </div>
-                                                        <div class="mb-3">
-                                                            <label class="form-label">NIK (opsional)</label>
-                                                            <input type="text" name="nik" class="form-control" value="{{ $karyawan->nik }}">
                                                         </div>
                                                         <div class="mb-3">
                                                             <label class="form-label">Bagian</label>

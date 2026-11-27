@@ -21,13 +21,14 @@ class ImportController extends Controller
 
     public function template(string $type)
     {
-        abort_unless(in_array($type, ['karyawan', 'produk'], true), 404);
+        abort_unless(in_array($type, ['anggota', 'produk'], true), 404);
 
-        $writer = new Xlsx($this->imports->template($type));
+        $employee = $type !== 'produk';
+        $writer = new Xlsx($this->imports->template($employee ? 'anggota' : 'produk'));
 
         return response()->streamDownload(function () use ($writer) {
             $writer->save('php://output');
-        }, 'template-import-'.$type.'.xlsx', [
+        }, 'template-import-'.($employee ? 'anggota' : 'produk').'.xlsx', [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ]);
     }
@@ -46,19 +47,19 @@ class ImportController extends Controller
 
         if ($data['mode'] === 'simpan' && $errors === []) {
             $result = $this->imports->commitEmployees($analysis['rows'], $request->user());
-            $this->record('karyawan', 'simpan', $file, count($analysis['rows']), 0, $request->user());
+            $this->record('anggota', 'simpan', $file, count($analysis['rows']), 0, $request->user());
 
             session()->put('import_passwords', $result['passwords']);
 
             return redirect()->route('import.index')->with('success', sprintf(
-                'Import karyawan selesai: %d baru, %d diperbarui.',
+                'Import Anggota selesai: %d baru, %d diperbarui.',
                 $result['created'],
                 $result['updated'],
             ));
         }
 
         $logMode = $data['mode'] === 'simpan' ? 'gagal' : 'periksa';
-        $batch = $this->record('karyawan', $logMode, $file, count($analysis['rows']), count($errors), $request->user(), $errors);
+        $batch = $this->record('anggota', $logMode, $file, count($analysis['rows']), count($errors), $request->user(), $errors);
 
         return redirect()->route('import.index')
             ->with('import_batch_id', $batch->id)

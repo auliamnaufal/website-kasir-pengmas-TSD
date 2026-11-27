@@ -59,13 +59,18 @@ class TagihanTest extends TestCase
         ], $attributes));
     }
 
-    private function potongGajiBagian(User $kasir, Bagian $bagian, Product $product, ?string $dimintaOleh = 'Kepala Bagian')
+    private function potongGajiBagian(User $kasir, Bagian $bagian, Product $product, ?User $peminta = null)
     {
+        $peminta ??= $this->user('anggota', [
+            'name' => 'Kepala Bagian',
+            'bagian_id' => $bagian->id,
+        ]);
+
         return $this->actingAs($kasir)->postJson(route('kasir.prosespembayaran'), [
             'payment_method' => 'Pembayaran Potong Gaji',
             'owner_type' => 'bagian',
             'bagian_id' => $bagian->id,
-            'diminta_oleh' => $dimintaOleh,
+            'peminta_user_id' => $peminta->user_id,
             'products' => [['id' => $product->product_id, 'quantity' => 2]],
         ]);
     }
@@ -80,11 +85,14 @@ class TagihanTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonPath('receipt.owner_label', $bagian->nama);
-        $response->assertJsonPath('receipt.diminta_oleh', 'Kepala Bagian');
+        $response->assertJsonPath('receipt.peminta_label', 'Kepala Bagian');
 
         $order = Order::first();
+        $peminta = User::where('name', 'Kepala Bagian')->firstOrFail();
         $this->assertNull($order->user_id);
         $this->assertSame('Kepala Bagian', $order->diminta_oleh);
+        $this->assertSame($peminta->user_id, $order->peminta_user_id);
+        $this->assertSame($peminta->user_id, $order->pembeli_user_id);
 
         $this->assertDatabaseHas('piutang', [
             'user_id' => null,
@@ -101,9 +109,32 @@ class TagihanTest extends TestCase
         $bagian = $this->bagian();
         $product = $this->product();
 
-        $this->potongGajiBagian($kasir, $bagian, $product, null)
-            ->assertStatus(422)
-            ->assertJsonValidationErrors('diminta_oleh');
+        $this->actingAs($kasir)->postJson(route('kasir.prosespembayaran'), [
+            'payment_method' => 'Pembayaran Potong Gaji',
+            'owner_type' => 'bagian',
+            'bagian_id' => $bagian->id,
+            'products' => [['id' => $product->product_id, 'quantity' => 2]],
+        ])->assertStatus(422)->assertJsonValidationErrors('peminta_user_id');
+
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseCount('piutang', 0);
+    }
+
+    public function test_requester_from_another_bagian_is_rejected(): void
+    {
+        $kasir = $this->user('kasir');
+        $bagian = $this->bagian('Perkantoran');
+        $lain = $this->bagian('Gudang');
+        $peminta = $this->user('anggota', ['name' => 'Peminta Salah', 'bagian_id' => $lain->id]);
+        $product = $this->product();
+
+        $this->actingAs($kasir)->postJson(route('kasir.prosespembayaran'), [
+            'payment_method' => 'Pembayaran Potong Gaji',
+            'owner_type' => 'bagian',
+            'bagian_id' => $bagian->id,
+            'peminta_user_id' => $peminta->user_id,
+            'products' => [['id' => $product->product_id, 'quantity' => 1]],
+        ])->assertStatus(422)->assertJsonValidationErrors('peminta_user_id');
 
         $this->assertDatabaseCount('orders', 0);
         $this->assertDatabaseCount('piutang', 0);
@@ -295,6 +326,75 @@ class TagihanTest extends TestCase
         $response->assertOk();
         $response->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         $this->assertStringStartsWith('PK', $response->streamedContent());
+    }
+
+    public function test_potong_gaji_settlement_marks_lunas_without_cash(): void
+    {
+        $admin = $this->user('admin');
+        $anggota = $this->user('anggota');
+        $this->piutang(['user_id' => $anggota->user_id, 'amount' => 50000]);
+        $periode = Piutang::periodFor(now());
+
+        $this->actingAs($admin)->post(route('tagihan.pelunasan'), [
+            'owner_type' => 'anggota',
+            'owner_id' => $anggota->user_id,
+            'period' => $periode,
+            'method' => 'potong_gaji',
+        ])->assertRedirect();
+
+        $this->assertDatabaseCount('tagihan_pelunasan', 1);
+        $this->assertDatabaseHas('tagihan_pelunasan', ['method' => 'potong_gaji']);
+        $this->assertDatabaseHas('piutang', ['user_id' => $anggota->user_id, 'status' => 'lunas']);
+        $this->assertDatabaseCount('kas_transaksi', 0);
+    }
+
+    public function test_printed_office_tagihan_lists_requester_and_signature_blocks(): void
+    {
+        $kasir = $this->user('kasir', ['name' => 'Kasir Satu']);
+        $bagian = $this->bagian('Perkantoran');
+        $peminta = $this->user('anggota', ['name' => 'Siti Peminta', 'bagian_id' => $bagian->id]);
+        $product = $this->product(15000);
+
+        $this->potongGajiBagian($kasir, $bagian, $product, $peminta)->assertOk();
+
+        $this->actingAs($kasir)->get(route('tagihan.cetak', [
+            'owner_type' => 'bagian',
+            'owner_id' => $bagian->id,
+            'period' => Piutang::periodFor(now()),
+        ]))
+            ->assertOk()
+            ->assertSee('TAGIHAN PERKANTORAN')
+            ->assertSee('Siti Peminta')
+            ->assertSee('Mengetahui Kabag')
+            ->assertSee($product->product_name);
+    }
+
+    public function test_export_detail_sheet_honours_bagian_and_period_filters(): void
+    {
+        $admin = $this->user('admin');
+        $bagian = $this->bagian('Perkantoran');
+        $lain = $this->bagian('Gudang');
+        $periode = Piutang::periodFor(now());
+        $this->piutang(['bagian_id' => $bagian->id, 'amount' => 30000, 'keterangan' => 'Baris Bagian']);
+        $this->piutang(['bagian_id' => $lain->id, 'amount' => 70000, 'keterangan' => 'Baris Gudang']);
+
+        $response = $this->actingAs($admin)->get(route('tagihan.export', [
+            'owner_type' => 'bagian',
+            'owner_id' => $bagian->id,
+            'period' => $periode,
+        ]));
+        $response->assertOk();
+
+        $path = tempnam(sys_get_temp_dir(), 'tagihan').'.xlsx';
+        file_put_contents($path, $response->streamedContent());
+        $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path);
+
+        $this->assertNotNull($spreadsheet->getSheetByName('Rincian'));
+        $rincian = $spreadsheet->getSheetByName('Rincian');
+        $this->assertSame('Baris Bagian', $rincian->getCell('G2')->getValue());
+        $this->assertNull($rincian->getCell('G3')->getValue());
+
+        @unlink($path);
     }
 
     public function test_detail_shows_items_cashier_and_requester(): void

@@ -46,6 +46,7 @@ class LaporanTest extends TestCase
             'product_id' => $this->produk->product_id,
             'quantity' => $qty,
             'unit_price' => 10000,
+            'unit_cost' => 9000,
         ]);
         Payment::create([
             'order_id' => $order->order_id,
@@ -67,7 +68,7 @@ class LaporanTest extends TestCase
         return User::create([
             'nomor_anggota' => 'ADM'.uniqid(),
             'name' => 'Admin',
-            'email' => 'admin@example.com',
+            'email' => 'admin'.uniqid().'@example.com',
             'password' => bcrypt('password'),
             'role' => 'admin',
             'must_change_password' => false,
@@ -85,13 +86,67 @@ class LaporanTest extends TestCase
         $this->assertSame(30000.0, $hari['omset']);
         $this->assertSame(2, $hari['transaksi']);
         $this->assertSame(3000.0, $hari['keuntungan']);
+        $this->assertSame(0.0, $hari['kas_diterima']);
     }
 
     public function test_harian_tanpa_data_bernilai_nol(): void
     {
         $hari = $this->laporan()->harian(Carbon::parse('2026-03-15'));
 
-        $this->assertSame(['omset' => 0.0, 'transaksi' => 0, 'keuntungan' => 0.0], $hari);
+        $this->assertSame(0.0, $hari['omset']);
+        $this->assertSame(0, $hari['transaksi']);
+        $this->assertSame(0.0, $hari['keuntungan']);
+        $this->assertSame(0.0, $hari['kas_diterima']);
+        $this->assertCount(0, $hari['per_kasir']);
+    }
+
+    public function test_rentang_tanggal_inklusif_dan_per_kasir(): void
+    {
+        $kasirSatu = $this->admin();
+        $kasirDua = $this->admin();
+        $this->buatTransaksi('2026-03-10 09:00:00', 1); // tanpa kasir
+        $this->buatTransaksi('2026-03-20 09:00:00', 2);
+        $this->buatTransaksi('2026-03-25 09:00:00', 4);
+
+        // Tag payments to two cashiers for per-kasir attribution.
+        $payments = Payment::orderBy('payment_id')->get();
+        $payments[0]->update(['created_by' => $kasirDua->user_id]);
+        $payments[1]->update(['created_by' => $kasirSatu->user_id]);
+        $payments[2]->update(['created_by' => $kasirDua->user_id]);
+
+        $semua = $this->laporan()->rentang(Carbon::parse('2026-03-10'), Carbon::parse('2026-03-20'));
+        $this->assertSame(30000.0, $semua['omset']);
+        $this->assertSame(2, $semua['transaksi']);
+        $this->assertCount(2, $semua['per_kasir']);
+
+        $hanyaSatu = $this->laporan()->rentang(Carbon::parse('2026-03-10'), Carbon::parse('2026-03-31'), $kasirSatu->user_id);
+        $this->assertSame(20000.0, $hanyaSatu['omset']);
+        $this->assertSame(1, $hanyaSatu['transaksi']);
+    }
+
+    public function test_kas_diterima_hanya_arus_tunai_bukan_potong_gaji(): void
+    {
+        $this->buatTransaksi('2026-03-15 09:00:00', 1, 'cash');
+        $this->buatTransaksi('2026-03-15 10:00:00', 2, 'potong_gaji');
+        $this->buatTransaksi('2026-03-15 11:00:00', 1, 'qris');
+
+        app(\App\Services\KasService::class)->catat('masuk', 10000, 'penjualan', 1, null, Carbon::parse('2026-03-15 09:00:00'));
+
+        $hari = $this->laporan()->harian(Carbon::parse('2026-03-15'));
+
+        $this->assertSame(40000.0, $hari['omset']); // semua metode
+        $this->assertSame(10000.0, $hari['kas_diterima']); // tunai saja
+    }
+
+    public function test_laporan_produk_memakai_harga_saat_transaksi(): void
+    {
+        $this->buatTransaksi('2026-03-03 09:00:00', 2);
+        $this->produk->update(['harga_jual' => 50000, 'harga_beli' => 40000]);
+
+        $data = $this->laporan()->bulanan(3, 2026);
+
+        $this->assertEquals(20000, $data['produkReport'][0]->total_omset);
+        $this->assertEquals(20000, $data['penjualanPerKategori'][0]->total_omset);
     }
 
     public function test_riwayat_transaksi_berurutan_menurut_waktu(): void
@@ -99,7 +154,7 @@ class LaporanTest extends TestCase
         $this->buatTransaksi('2026-03-15 11:00:00', 1, 'qris');
         $this->buatTransaksi('2026-03-15 08:00:00', 1);
 
-        $riwayat = $this->laporan()->riwayatTransaksi(Carbon::parse('2026-03-15'));
+        $riwayat = $this->laporan()->riwayatTransaksi(Carbon::parse('2026-03-15'), Carbon::parse('2026-03-15'));
 
         $this->assertCount(2, $riwayat);
         $this->assertSame('cash', $riwayat[0]->payment_method);
@@ -190,7 +245,8 @@ class LaporanTest extends TestCase
 
     public function test_unit_baru_cukup_mengimplementasikan_interface(): void
     {
-        $unitBaru = new class implements UnitLaporan {
+        $unitBaru = new class implements UnitLaporan
+        {
             public function nama(): string
             {
                 return 'Unit Uji';
@@ -228,6 +284,59 @@ class LaporanTest extends TestCase
             ->assertOk()
             ->assertSee('Omset Bulan Ini per Unit Usaha')
             ->assertSee('Rp20.000');
+    }
+
+    public function test_dashboard_kasir_hanya_melihat_total_miliknya(): void
+    {
+        $kasir = User::create([
+            'nomor_anggota' => 'KSR-SCOPE',
+            'name' => 'Kasir Scope',
+            'password' => bcrypt('password'),
+            'role' => 'kasir',
+            'must_change_password' => false,
+        ]);
+        $lain = User::create([
+            'nomor_anggota' => 'KSR-LAIN',
+            'name' => 'Kasir Lain',
+            'password' => bcrypt('password'),
+            'role' => 'kasir',
+            'must_change_password' => false,
+        ]);
+
+        $this->actingAs($kasir)->postJson(route('kasir.prosespembayaran'), [
+            'payment_method' => 'Pembayaran Tunai',
+            'products' => [['id' => $this->produk->product_id, 'quantity' => 2]],
+        ])->assertOk();
+        $this->actingAs($lain)->postJson(route('kasir.prosespembayaran'), [
+            'payment_method' => 'Pembayaran Tunai',
+            'products' => [['id' => $this->produk->product_id, 'quantity' => 5]],
+        ])->assertOk();
+
+        $this->actingAs($kasir->fresh())->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('Rp20.000')
+            ->assertDontSee('Rp50.000');
+
+        $this->actingAs($this->admin())->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('Rp70.000')
+            ->assertSee('Kasir Scope')
+            ->assertSee('Kasir Lain');
+    }
+
+    public function test_dashboard_menghormati_filter_rentang_tanggal(): void
+    {
+        $this->buatTransaksi('2026-03-15 09:00:00', 1);
+
+        $this->actingAs($this->admin())
+            ->get(route('admin.dashboard', ['dari' => '2026-03-01', 'sampai' => '2026-03-05']))
+            ->assertOk()
+            ->assertDontSee('Rp10.000');
+
+        $this->actingAs($this->admin())
+            ->get(route('admin.dashboard', ['dari' => '2026-03-10', 'sampai' => '2026-03-20']))
+            ->assertOk()
+            ->assertSee('Rp10.000');
     }
 
     public function test_endpoint_produk_terlaris_mengembalikan_json(): void

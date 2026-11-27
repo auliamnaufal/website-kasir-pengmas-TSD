@@ -29,7 +29,6 @@ class JabatanConfigTest extends TestCase
             'jabatan' => 'Staff',
             'level' => 1,
             'simpanan_wajib' => 100000,
-            'max_potongan_persen' => 50,
         ]);
 
         $response = $this->actingAs($this->admin())->get(route('jabatan-config.index'));
@@ -45,7 +44,6 @@ class JabatanConfigTest extends TestCase
             'jabatan' => 'Staff',
             'level' => 1,
             'simpanan_wajib' => 100000,
-            'max_potongan_persen' => 50,
         ]);
 
         $admin = $this->admin();
@@ -84,7 +82,6 @@ class JabatanConfigTest extends TestCase
             'jabatan' => 'Staff',
             'level' => 1,
             'simpanan_wajib' => 100000,
-            'max_potongan_persen' => 50,
         ]);
 
         $kasir = User::create([

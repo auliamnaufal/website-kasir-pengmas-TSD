@@ -38,7 +38,7 @@ class AuthController extends Controller
 
         $user = User::where('nomor_anggota', $credentials['nomor_anggota'])->first();
 
-        if ($user === null || ! $user->is_active || ! Hash::check($credentials['password'], $user->password)) {
+        if ($user === null || ! $user->canLogin() || ! Hash::check($credentials['password'], $user->password)) {
             $audit->record('login.gagal', 'users', $user?->user_id, null, [
                 'nomor_anggota' => $credentials['nomor_anggota'],
             ]);

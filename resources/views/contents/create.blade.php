@@ -6,7 +6,7 @@
         <div class="col-md-8">
             <div class="card">
                 <div class="card-header bg-primary text-white text-center">
-                    <h4 class="mb-0">Tambah Akun</h4>
+                    <h4 class="mb-0">Tambah Anggota</h4>
                 </div>
                 <div class="card-body">
                     <form action="{{ route('karyawan.store') }}" method="POST">
@@ -40,6 +40,10 @@
                             @error('role')
                                 <span class="invalid-feedback" role="alert">{{ $message }}</span>
                             @enderror
+                            <small class="text-muted">
+                                Anggota hanya dicatat sebagai data tanpa akses login. Kasir/Admin mendapat Kata Sandi Sementara
+                                yang ditampilkan sekali setelah disimpan.
+                            </small>
                         </div>
 
                         <div class="form-group mb-3">
@@ -54,14 +58,6 @@
                             <label for="phone" class="form-label">Telepon (opsional)</label>
                             <input type="text" name="phone" class="form-control @error('phone') is-invalid @enderror" id="phone" value="{{ old('phone') }}">
                             @error('phone')
-                                <span class="invalid-feedback" role="alert">{{ $message }}</span>
-                            @enderror
-                        </div>
-
-                        <div class="form-group mb-3">
-                            <label for="nik" class="form-label">NIK (opsional)</label>
-                            <input type="text" name="nik" class="form-control @error('nik') is-invalid @enderror" id="nik" value="{{ old('nik') }}">
-                            @error('nik')
                                 <span class="invalid-feedback" role="alert">{{ $message }}</span>
                             @enderror
                         </div>
@@ -90,20 +86,6 @@
                             @error('jabatan')
                                 <span class="invalid-feedback" role="alert">{{ $message }}</span>
                             @enderror
-                        </div>
-
-                        <div class="form-group mb-3">
-                            <label for="password" class="form-label">Kata Sandi Sementara</label>
-                            <input type="password" name="password" class="form-control @error('password') is-invalid @enderror" id="password" required>
-                            <small class="text-muted">Minimal 8 karakter. Pengguna wajib menggantinya pada login pertama.</small>
-                            @error('password')
-                                <span class="invalid-feedback" role="alert">{{ $message }}</span>
-                            @enderror
-                        </div>
-
-                        <div class="form-group mb-3">
-                            <label for="password_confirmation" class="form-label">Ulangi Kata Sandi</label>
-                            <input type="password" name="password_confirmation" class="form-control" id="password_confirmation" required>
                         </div>
 
                         <input type="hidden" name="is_active" value="0">

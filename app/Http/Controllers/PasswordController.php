@@ -23,7 +23,7 @@ class PasswordController extends Controller
 
         $user = $request->user();
 
-        if (! Hash::check($validated['current_password'], $user->password)) {
+        if ($user->password === null || ! Hash::check($validated['current_password'], $user->password)) {
             throw ValidationException::withMessages([
                 'current_password' => 'Kata sandi lama tidak cocok.',
             ]);

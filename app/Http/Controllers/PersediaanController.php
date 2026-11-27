@@ -25,11 +25,24 @@ class PersediaanController extends Controller
 
     public function rekap(Request $request)
     {
-        $bulan = $this->monthOrDefault($request->input('bulan'));
+        [$dari, $sampai] = $this->rangeFromRequest($request);
 
         return view('contents.persediaan.rekap', [
-            'data' => $this->reports->bulanan($bulan->month, $bulan->year),
-            'bulan' => $bulan,
+            'data' => $this->reports->rentang($dari, $sampai),
+            'bulan' => $dari->copy()->startOfMonth(),
+            'dari' => $dari,
+            'sampai' => $sampai,
+        ]);
+    }
+
+    public function cetak(Request $request)
+    {
+        [$dari, $sampai] = $this->rangeFromRequest($request);
+
+        return view('contents.persediaan.cetak', [
+            'data' => $this->reports->rentang($dari, $sampai),
+            'dari' => $dari,
+            'sampai' => $sampai,
         ]);
     }
 
@@ -72,13 +85,13 @@ class PersediaanController extends Controller
 
     public function export(Request $request)
     {
-        $bulan = $this->monthOrDefault($request->input('bulan'));
-        $data = $this->reports->bulanan($bulan->month, $bulan->year);
+        [$dari, $sampai] = $this->rangeFromRequest($request);
+        $data = $this->reports->rentang($dari, $sampai);
 
         $spreadsheet = new Spreadsheet;
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Ringkasan');
-        $sheet->fromArray(['Rekap Persediaan '.$bulan->format('Y-m')], null, 'A1');
+        $sheet->fromArray(['Rekap Persediaan '.$dari->format('Y-m-d').' s/d '.$sampai->format('Y-m-d')], null, 'A1');
         $sheet->fromArray([
             'Nilai stok awal', $data['opening_value'],
             'Masuk', $data['masuk'],
@@ -164,7 +177,7 @@ class PersediaanController extends Controller
             }
         }
 
-        return $this->streamXlsx($spreadsheet, 'rekap-persediaan-'.$bulan->format('Ym').'.xlsx');
+        return $this->streamXlsx($spreadsheet, 'rekap-persediaan-'.$dari->format('Ymd').'-'.$sampai->format('Ymd').'.xlsx');
     }
 
     private function writeExpirySheet($sheet, $rows): void
@@ -176,7 +189,7 @@ class PersediaanController extends Controller
                 $line['product']?->product_name,
                 $line['batch']->id,
                 $line['batch']->expiry_date?->format('Y-m-d'),
-                $line['batch']->qty_remaining,
+                $line['remaining'],
                 $line['value'],
                 $line['days_left'],
                 $line['expired'] ? 'Kedaluwarsa' : 'Mendekati',
@@ -196,6 +209,39 @@ class PersediaanController extends Controller
         }, $filename, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ]);
+    }
+
+    private function rangeFromRequest(Request $request): array
+    {
+        $dari = $this->dateOrNull($request->input('dari'));
+        $sampai = $this->dateOrNull($request->input('sampai'));
+
+        if ($dari === null && $sampai === null) {
+            $bulan = $this->monthOrDefault($request->input('bulan'));
+
+            return [$bulan->copy()->startOfMonth(), $bulan->copy()->endOfMonth()];
+        }
+
+        $dari ??= $sampai->copy();
+        $sampai ??= $dari->copy();
+
+        if ($sampai->lt($dari)) {
+            [$dari, $sampai] = [$sampai, $dari];
+        }
+
+        return [$dari, $sampai];
+    }
+
+    private function dateOrNull(?string $value): ?Carbon
+    {
+        if ($value && preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) {
+            $date = Carbon::createFromFormat('!Y-m-d', $value);
+            if ($date && $date->format('Y-m-d') === $value) {
+                return $date;
+            }
+        }
+
+        return null;
     }
 
     private function monthOrDefault(?string $value): Carbon

@@ -21,8 +21,8 @@ class SimpanPinjamTest extends TestCase
     {
         parent::setUp();
         Carbon::setTestNow('2026-01-10 09:00:00');
-        JabatanConfig::create(['jabatan' => 'Staff', 'level' => 1, 'simpanan_wajib' => 100000, 'max_potongan_persen' => 50]);
-        JabatanConfig::create(['jabatan' => 'Kabag', 'level' => 3, 'simpanan_wajib' => 200000, 'max_potongan_persen' => 50]);
+        JabatanConfig::create(['jabatan' => 'Staff', 'level' => 1, 'simpanan_wajib' => 100000]);
+        JabatanConfig::create(['jabatan' => 'Kabag', 'level' => 3, 'simpanan_wajib' => 200000]);
     }
 
     protected function tearDown(): void

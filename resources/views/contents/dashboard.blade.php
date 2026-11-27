@@ -58,30 +58,35 @@
 <div class="container-fluid">
     <!-- Laporan Harian -->
     <div class="row mb-4">
-        <div class="col-12 text-end">
-            <a href="{{ route('admin.monthlyreport') }}" class="btn btn-primary">
-                <i class="mdi mdi-file-chart"></i> Laporan Bulanan
-            </a>
-            <a href="{{ route('admin.dashboard.export', ['tanggal' => now()->toDateString()]) }}" class="btn btn-outline-primary">
-                <i class="mdi mdi-download"></i> Export Harian
-            </a>
-            <button type="button" class="btn btn-outline-secondary" onclick="window.print()">Cetak</button>
+        <div class="col-12 d-flex justify-content-between align-items-end flex-wrap gap-2">
+            <form method="GET" action="{{ route('admin.dashboard') }}" class="d-flex align-items-end gap-2">
+                <div>
+                    <label class="form-label mb-1">Dari</label>
+                    <input type="date" name="dari" value="{{ $dari->format('Y-m-d') }}" class="form-control form-control-sm">
+                </div>
+                <div>
+                    <label class="form-label mb-1">Sampai</label>
+                    <input type="date" name="sampai" value="{{ $sampai->format('Y-m-d') }}" class="form-control form-control-sm">
+                </div>
+                <button class="btn btn-sm btn-primary">Tampilkan</button>
+            </form>
+            <div class="text-end">
+                <a href="{{ route('admin.monthlyreport') }}" class="btn btn-primary">
+                    <i class="mdi mdi-file-chart"></i> Laporan Bulanan
+                </a>
+                <a href="{{ route('admin.dashboard.export', ['dari' => $dari->format('Y-m-d'), 'sampai' => $sampai->format('Y-m-d')]) }}" class="btn btn-outline-primary">
+                    <i class="mdi mdi-download"></i> Export Harian
+                </a>
+                <button type="button" class="btn btn-outline-secondary" onclick="window.print()">Cetak</button>
+            </div>
         </div>
     </div>
     <div class="row">
-        <!-- Gambar Laporan Harian -->
-        <div class="col-md-3 col-sm-6 mb-4">
-            <div class="card text-center">
-                <div class="card-body">
-                    <img src="{{ asset('assets/images/laporanharian.png') }}" alt="Laporan Harian" class="report-image">
-                </div>
-            </div>
-        </div>
-        <!-- Pendapatan Hari Ini -->
+        <!-- Penjualan (semua metode) -->
         <div class="col-md-3 col-sm-6 mb-4">
             <div class="card card-blue-1 text-center">
                 <div class="card-body">
-                    <p class="mb-2">Pendapatan Hari Ini</p>
+                    <p class="mb-2">Penjualan (semua metode)</p>
                     <h3 class="fs-30">Rp{{ number_format($totalOmset, 0, ',', '.') }}</h3>
                     <small>
                         @if($omsetChange > 0)
@@ -96,11 +101,30 @@
             </div>
         </div>
 
-        <!-- Keuntungan Hari Ini -->
+        <!-- Kas diterima -->
+        <div class="col-md-3 col-sm-6 mb-4">
+            <div class="card card-blue-2 text-center">
+                <div class="card-body">
+                    <p class="mb-2">Kas Diterima (tunai)</p>
+                    <h3 class="fs-30">Rp{{ number_format($kasDiterima, 0, ',', '.') }}</h3>
+                    <small>
+                        @if($kasChange > 0)
+                        <span class="text-success">▲ {{ $kasChange }}%</span>
+                        @elseif($kasChange < 0)
+                            <span class="text-danger">▼ {{ abs($kasChange) }}%</span>
+                            @else
+                            <span class="text-muted">0%</span>
+                            @endif
+                    </small>
+                </div>
+            </div>
+        </div>
+
+        <!-- Keuntungan -->
         <div class="col-md-3 col-sm-6 mb-4">
             <div class="card card-dark-blue text-center">
                 <div class="card-body">
-                    <p class="mb-2">Keuntungan Hari Ini</p>
+                    <p class="mb-2">Keuntungan</p>
                     <h3 class="fs-30">Rp{{ number_format($totalKeuntungan, 0, ',', '.') }}</h3>
                     <small>
                         @if($keuntunganChange > 0)
@@ -115,11 +139,11 @@
             </div>
         </div>
 
-        <!-- Total Pelanggan Hari Ini -->
+        <!-- Total transaksi -->
         <div class="col-md-3 col-sm-6 mb-4">
-            <div class="card card-blue-2 text-center">
+            <div class="card card-light-blue text-center">
                 <div class="card-body">
-                    <p class="mb-2">Total Pelanggan</p>
+                    <p class="mb-2">Jumlah Transaksi</p>
                     <h3 class="fs-30">{{ $jumlahTransaksi }}</h3>
                     <small>
                         @if($transaksiChange > 0)
@@ -135,6 +159,39 @@
         </div>
     </div>
 
+
+    <!-- Omset per Unit Usaha (hari ini) -->
+    <div class="row">
+        <div class="col-md-12 grid-margin stretch-card">
+            <div class="card">
+                <div class="card-body">
+                    <p class="card-title">Total per Kasir</p>
+                    <div class="table-responsive pt-2">
+                        <table class="table table-striped" style="width:100%">
+                            <thead>
+                                <tr>
+                                    <th>Kasir</th>
+                                    <th>Transaksi</th>
+                                    <th>Total Penjualan</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse ($perKasir as $line)
+                                <tr>
+                                    <td>{{ $line['kasir'] }}</td>
+                                    <td>{{ $line['jumlah_transaksi'] }}</td>
+                                    <td>Rp{{ number_format($line['total'], 0, ',', '.') }}</td>
+                                </tr>
+                                @empty
+                                <tr><td colspan="3" class="text-center">Belum ada penjualan.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- Omset per Unit Usaha (hari ini) -->
     <div class="row">
@@ -170,7 +227,7 @@
         <div class="col-md-12 grid-margin stretch-card">
             <div class="card">
                 <div class="card-body">
-                    <p class="card-title">Transaksi Hari Ini</p>
+                    <p class="card-title">Transaksi</p>
                     <div class="row">
                         <div class="col-12">
                             <div class="table-responsive list-wrapper pt-2">
@@ -178,6 +235,9 @@
                                     <thead class="sticky-top">
                                         <tr>
                                             <th>Waktu</th>
+                                            <th>Pembeli</th>
+                                            <th>Peminta</th>
+                                            <th>Kasir</th>
                                             <th>Jumlah Pembayaran</th>
                                             <th>Metode Pembayaran</th>
                                         </tr>
@@ -186,12 +246,15 @@
                                         @forelse ($riwayatTransaksi as $transaksi)
                                         <tr>
                                             <td>{{ \Carbon\Carbon::parse($transaksi->time)->format('H:i:s') }}</td>
+                                            <td>{{ $transaksi->pembeli ?? 'Umum' }}</td>
+                                            <td>{{ $transaksi->peminta ?? '-' }}</td>
+                                            <td>{{ $transaksi->kasir ?? '-' }}</td>
                                             <td>Rp{{ number_format($transaksi->payment_amount, 0, ',', '.') }}</td>
                                             <td>{{ ucfirst(str_replace('_', ' ', $transaksi->payment_method)) }}</td>
                                         </tr>
                                         @empty
                                         <tr>
-                                            <td colspan="3" class="text-center">Tidak ada transaksi hari ini</td>
+                                            <td colspan="6" class="text-center">Tidak ada transaksi pada rentang ini</td>
                                         </tr>
                                         @endforelse
                                     </tbody>

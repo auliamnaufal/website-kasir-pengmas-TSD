@@ -19,27 +19,24 @@
         </div>
     </div>
     <div class="row">
-        <!-- Gambar Laporan Harian -->
         <div class="col-md-3 col-sm-6 mb-4">
             <div class="card card-blue-1 text-center">
                 <div class="card-body">
-                    <p class="mb-2">Rata-Rata Omset Harian</p>
-                    <h3 class="fs-30">Rp{{ number_format($rataRataPenjualanHarian, 0, ',', '.') }}</h3>
-                </div>
-            </div>
-        </div>
-
-        <!-- Pendapatan Hari Ini -->
-        <div class="col-md-3 col-sm-6 mb-4">
-            <div class="card card-dark-blue text-center">
-                <div class="card-body">
-                    <p class="mb-2">Pendapatan Bulan Ini</p>
+                    <p class="mb-2">Penjualan Bulan Ini (semua metode)</p>
                     <h3 class="fs-30">Rp{{ number_format($totalOmsetBulanIni, 0, ',', '.') }}</h3>
                 </div>
             </div>
         </div>
 
-        <!-- Keuntungan Hari Ini -->
+        <div class="col-md-3 col-sm-6 mb-4">
+            <div class="card card-dark-blue text-center">
+                <div class="card-body">
+                    <p class="mb-2">Kas Diterima (tunai)</p>
+                    <h3 class="fs-30">Rp{{ number_format($kasDiterimaBulanIni, 0, ',', '.') }}</h3>
+                </div>
+            </div>
+        </div>
+
         <div class="col-md-3 col-sm-6 mb-4">
             <div class="card card-blue-2 text-center">
                 <div class="card-body">
@@ -49,12 +46,44 @@
             </div>
         </div>
 
-        <!-- Total Pelanggan Hari Ini -->
         <div class="col-md-3 col-sm-6 mb-4">
             <div class="card card-light-blue text-center">
                 <div class="card-body">
-                    <p class="mb-2">Jumlah Pelanggan Bulan Ini</p>
+                    <p class="mb-2">Jumlah Transaksi Bulan Ini</p>
                     <h3 class="fs-30">{{ $jumlahTransaksiBulanIni }}</h3>
+                    <small class="text-muted">Rata-rata Rp{{ number_format($rataRataPenjualanHarian, 0, ',', '.') }} per hari aktif</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-12 grid-margin stretch-card">
+            <div class="card">
+                <div class="card-body">
+                    <p class="card-title">Total per Kasir</p>
+                    <div class="table-responsive pt-2">
+                        <table class="table table-striped" style="width:100%">
+                            <thead>
+                                <tr>
+                                    <th>Kasir</th>
+                                    <th>Transaksi</th>
+                                    <th>Total Penjualan</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse ($perKasir as $line)
+                                <tr>
+                                    <td>{{ $line['kasir'] }}</td>
+                                    <td>{{ $line['jumlah_transaksi'] }}</td>
+                                    <td>Rp{{ number_format($line['total'], 0, ',', '.') }}</td>
+                                </tr>
+                                @empty
+                                <tr><td colspan="3" class="text-center">Belum ada penjualan.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>

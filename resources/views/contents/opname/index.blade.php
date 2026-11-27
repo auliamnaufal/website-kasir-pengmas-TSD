@@ -26,6 +26,7 @@
                         <th>Status</th>
                         <th class="text-end">Jumlah baris</th>
                         <th>Dibuat</th>
+                        <th>Oleh</th>
                         <th>Disetujui</th>
                         <th></th>
                     </tr>
@@ -41,11 +42,12 @@
                             </td>
                             <td class="text-end">{{ $opname->lines_count }}</td>
                             <td>{{ $opname->created_at?->format('d-m-Y H:i') }}</td>
+                            <td>{{ $opname->creator?->name ?? '-' }}</td>
                             <td>{{ $opname->approved_at?->format('d-m-Y H:i') ?? '-' }}</td>
                             <td><a class="btn btn-sm btn-outline-primary" href="{{ route('opname.show', $opname) }}">Buka</a></td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="text-center">Belum ada opname.</td></tr>
+                        <tr><td colspan="7" class="text-center">Belum ada opname.</td></tr>
                     @endforelse
                 </tbody>
             </table>
