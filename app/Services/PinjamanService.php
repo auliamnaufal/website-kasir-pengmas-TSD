@@ -158,9 +158,6 @@ class PinjamanService
         } elseif ($danaDiterima < 0) {
             $alasan = 'Pinjaman baru tidak cukup untuk menutup kompensasi pinjaman lama sebesar Rp'
                 .$this->rupiah($totalKompensasi).'.';
-        } elseif ($metodeBayar === 'potong_gaji') {
-            $kecualiAngsuran = PinjamanAngsuran::whereIn('pinjaman_id', $kecualiPinjaman)->pluck('id')->all();
-            $alasan = $this->cekKecukupanGaji($anggota, $jadwal, $kecualiAngsuran);
         }
 
         return [
@@ -250,6 +247,7 @@ class PinjamanService
                         'amount' => $baris->total,
                         'status' => 'belum_lunas',
                         'period' => Piutang::periodFor($baris->jatuhTempo),
+                        'created_by' => $oleh?->user_id,
                     ]);
                 }
             }
@@ -415,45 +413,6 @@ class PinjamanService
             'dilunasi_pada' => now(),
             'dikompensasi_oleh' => $dikompensasiOleh,
         ]);
-    }
-
-    /**
-     * Potong gaji hanya boleh bila setiap angsuran, ditambah piutang lain di
-     * periode jatuh temponya, masih di bawah batas max_potongan_persen x gaji.
-     * Gaji/jabatan yang belum dikonfigurasi ditolak (fail closed, sama dengan
-     * Piutang::wouldExceedLimit di kasir).
-     *
-     * @param  list<int>  $kecualiAngsuranId  angsuran pinjaman lama yang ditutup kompensasi
-     */
-    private function cekKecukupanGaji(User $anggota, JadwalAngsuran $jadwal, array $kecualiAngsuranId): ?string
-    {
-        $config = $anggota->jabatanConfig;
-        if ($anggota->gaji === null || $config === null) {
-            return 'Gaji atau jabatan anggota belum dikonfigurasi, tidak bisa potong gaji.';
-        }
-
-        $batas = (float) $anggota->gaji * (float) $config->max_potongan_persen / 100;
-
-        $perPeriode = [];
-        foreach ($jadwal->baris as $baris) {
-            $periode = Piutang::periodFor($baris->jatuhTempo);
-            $perPeriode[$periode] = ($perPeriode[$periode] ?? 0) + $baris->total;
-        }
-
-        foreach ($perPeriode as $periode => $angsuran) {
-            $piutangLain = (float) Piutang::where('user_id', $anggota->user_id)
-                ->where('status', 'belum_lunas')
-                ->where('period', $periode)
-                ->where(fn ($q) => $q->where('source_type', '!=', 'pinjaman')
-                    ->orWhereNotIn('source_id', $kecualiAngsuranId))
-                ->sum('amount');
-
-            if ($piutangLain + $angsuran > $batas) {
-                return "Potongan gaji periode {$periode} melebihi batas Rp".$this->rupiah($batas).'.';
-            }
-        }
-
-        return null;
     }
 
     private function rupiah(float $nilai): string

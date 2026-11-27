@@ -9,31 +9,31 @@ use App\Models\User;
 class UserSeeder extends Seeder
 {
     /**
-     * Run the database seeds.
-     *
-     * Uses User::create() (not DB::table()->insert()) so the employee_id auto-generation
-     * hook on the model fires, same as it would for a real admin-created account.
+     * Demo accounts for local/QA. Nomor anggota is entered manually because it
+     * is the login identity and never generated (ADR-0002).
      */
     public function run(): void
     {
         User::create([
+            'nomor_anggota' => 'ADM00001',
             'name' => 'Admin User',
             'email' => 'admin@example.com',
             'password' => Hash::make('password'),
             'role' => 'admin',
             'nik' => '3200000000000001',
             'jabatan' => 'Direksi',
-            'gaji' => 10000000,
+            'must_change_password' => false,
         ]);
 
         User::create([
+            'nomor_anggota' => 'ANG00001',
             'name' => 'Karyawan User',
             'email' => 'karyawan@example.com',
             'password' => Hash::make('password'),
-            'role' => 'karyawan',
+            'role' => 'kasir',
             'nik' => '3200000000000002',
             'jabatan' => 'Staff',
-            'gaji' => 3500000,
+            'must_change_password' => false,
         ]);
     }
 }

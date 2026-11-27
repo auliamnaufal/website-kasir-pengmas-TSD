@@ -20,7 +20,6 @@
                                     <th>Jabatan</th>
                                     <th>Level</th>
                                     <th>Simpanan Wajib</th>
-                                    <th>Maks. Potongan Gaji (%)</th>
                                     <th>Aksi</th>
                                 </tr>
                             </thead>
@@ -34,9 +33,6 @@
                                         </td>
                                         <td>
                                             <input type="number" step="0.01" form="{{ $formId }}" name="simpanan_wajib" class="form-control" value="{{ $config->simpanan_wajib }}" min="0" required>
-                                        </td>
-                                        <td>
-                                            <input type="number" step="0.01" form="{{ $formId }}" name="max_potongan_persen" class="form-control" value="{{ $config->max_potongan_persen }}" min="0" max="100" required>
                                         </td>
                                         <td>
                                             <form id="{{ $formId }}" action="{{ route('jabatan-config.update', $config) }}" method="POST">

@@ -2,24 +2,33 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use InvalidArgumentException;
 
 class User extends Authenticatable
 {
     use Notifiable;
 
+    public const ROLES = ['admin', 'kasir', 'anggota'];
+
     protected $table = 'users';
     protected $primaryKey = 'user_id';
 
     protected $fillable = [
-        'email',
-        'password',
+        'nomor_anggota',
         'name',
+        'email',
+        'phone',
+        'password',
         'role',
         'nik',
         'jabatan',
-        'gaji',
+        'bagian_id',
+        'is_active',
+        'must_change_password',
+        'created_by',
     ];
 
     protected $hidden = [
@@ -27,17 +36,33 @@ class User extends Authenticatable
         'remember_token',
     ];
 
+    protected $casts = [
+        'is_active' => 'boolean',
+        'must_change_password' => 'boolean',
+    ];
+
     protected static function booted(): void
     {
-        static::creating(function (User $user) {
-            if (empty($user->employee_id)) {
-                // ponytail: count-based sequence (per spec), not max-based — could repeat an
-                // employee_id after a delete+create cycle. Switch to a dedicated sequence/max-based
-                // counter if that ever matters in practice.
-                $sequence = static::whereNotNull('employee_id')->count() + 1;
-                $user->employee_id = 'EMP'.str_pad((string) $sequence, 5, '0', STR_PAD_LEFT);
+        static::updating(function (User $user) {
+            if ($user->isDirty('nomor_anggota')) {
+                throw new InvalidArgumentException('Nomor anggota tidak dapat diubah setelah dibuat.');
             }
         });
+    }
+
+    public function bagian()
+    {
+        return $this->belongsTo(Bagian::class, 'bagian_id');
+    }
+
+    public function scopeAktif(Builder $query): Builder
+    {
+        return $query->where('is_active', true);
+    }
+
+    public function creator()
+    {
+        return $this->belongsTo(User::class, 'created_by', 'user_id');
     }
 
     // This user's jabatan_configs row, matched by jabatan name (jabatan_configs
@@ -54,15 +79,13 @@ class User extends Authenticatable
         return (int) ($this->jabatanConfig?->level ?? 0);
     }
 
-    public function getHomeRouteAttribute()
+    public function getHomeRouteAttribute(): string
     {
-        switch ($this->role) {
-            case 'admin':
-                return route('admin.dashboard');
-            case 'karyawan':
-                return route('kasir.index');
-            default:
-                return route('login');
-        }
+        return match ($this->role) {
+            'admin' => route('admin.dashboard'),
+            'kasir' => route('kasir.index'),
+            'anggota' => route('tagihan-saya'),
+            default => route('login'),
+        };
     }
 }

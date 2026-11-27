@@ -19,7 +19,6 @@ class JabatanConfigController extends Controller
         $validated = $request->validate([
             'level' => 'required|integer|min:1',
             'simpanan_wajib' => 'required|numeric|min:0',
-            'max_potongan_persen' => 'required|numeric|min:0|max:100',
         ]);
 
         $jabatanConfig->update($validated);

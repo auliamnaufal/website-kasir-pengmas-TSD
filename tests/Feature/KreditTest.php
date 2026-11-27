@@ -41,18 +41,19 @@ class KreditTest extends TestCase
     private function user(array $overrides = []): User
     {
         return User::create(array_merge([
+            'nomor_anggota' => 'ANG'.uniqid(),
             'name' => 'Anggota',
             'email' => 'anggota'.uniqid().'@example.com',
             'password' => bcrypt('password'),
-            'role' => 'karyawan',
+            'role' => 'anggota',
             'jabatan' => 'Staff',
-            'gaji' => 10000000, // batas potong gaji 5 jt / periode
+            'must_change_password' => false,
         ], $overrides));
     }
 
     private function admin(): User
     {
-        return $this->user(['role' => 'admin', 'jabatan' => null, 'gaji' => null]);
+        return $this->user(['role' => 'admin', 'jabatan' => null]);
     }
 
     private function service(): KreditService
@@ -137,42 +138,13 @@ class KreditTest extends TestCase
         $this->assertNull($kredit->tanggal_mulai);
     }
 
-    public function test_potong_gaji_ditolak_bila_melebihi_batas_dan_tidak_memakai_plafon(): void
+    public function test_potong_gaji_tidak_memerlukan_data_gaji(): void
     {
-        $anggota = $this->user(['gaji' => 500000]); // batas 250 rb/periode < angsuran 336 rb
-
-        $ditolak = $this->ajukan($anggota, 3600000, 12, 'potong_gaji');
-
-        $this->assertSame('ditolak', $ditolak->status);
-        $this->assertStringContainsString('Potongan gaji periode 2026-02', $ditolak->alasan_penolakan);
-        $this->assertCount(0, $ditolak->angsuran);
-        $this->assertSame(0, Piutang::count());
-
-        // Kredit ditolak tidak memakai plafon: pengajuan Rp5 jt berikutnya masih lolos.
-        $this->assertSame('disetujui', $this->ajukan($anggota, 5000000, 12, 'bayar_sendiri')->status);
-    }
-
-    public function test_potong_gaji_ditolak_bila_gaji_atau_jabatan_belum_dikonfigurasi(): void
-    {
-        $tanpaGaji = $this->user(['gaji' => null]);
+        $tanpaGaji = $this->user();
         $kredit = $this->ajukan($tanpaGaji, 1000000, 10, 'potong_gaji');
 
-        $this->assertSame('ditolak', $kredit->status);
-        $this->assertStringContainsString('belum dikonfigurasi', $kredit->alasan_penolakan);
-    }
-
-    public function test_potong_gaji_menghitung_piutang_lain_di_periode_yang_sama(): void
-    {
-        $anggota = $this->user(['gaji' => 1000000]); // batas 500 rb
-        Piutang::create([
-            'user_id' => $anggota->user_id, 'source_type' => 'pembelian', 'source_id' => 1,
-            'amount' => 300000, 'status' => 'belum_lunas', 'period' => '2026-02',
-        ]);
-
-        // Angsuran 336 rb + piutang 300 rb = 636 rb > 500 rb.
-        $kredit = $this->ajukan($anggota, 3600000, 12, 'potong_gaji');
-
-        $this->assertSame('ditolak', $kredit->status);
+        $this->assertSame('disetujui', $kredit->status);
+        $this->assertSame(10, Piutang::where('source_type', 'kredit')->count());
     }
 
     public function test_tenor_dan_metode_bayar_tidak_valid_melempar_exception(): void
@@ -324,15 +296,6 @@ class KreditTest extends TestCase
         $this->assertSame('disetujui', $this->ajukan($anggota, 5000000, 12)->status);
     }
 
-    public function test_cicilan_kredit_potong_gaji_mengurangi_batas_potong_gaji_kasir(): void
-    {
-        $anggota = $this->user(['gaji' => 1000000]); // batas 500 rb
-        $this->ajukan($anggota, 3600000, 12, 'potong_gaji'); // 336 rb di 2026-02
-
-        $this->assertFalse(Piutang::wouldExceedLimit($anggota, '2026-02', 100000));
-        $this->assertTrue(Piutang::wouldExceedLimit($anggota, '2026-02', 200000));
-    }
-
     // --- laporan -----------------------------------------------------------------
 
     public function test_laporan_bulanan_memuat_angsuran_lunas_dan_administrasi(): void
@@ -451,15 +414,15 @@ class KreditTest extends TestCase
         $this->assertSame('lunas', $piutang[0]->fresh()->status);
     }
 
-    public function test_karyawan_biasa_tidak_bisa_membuka_menu_kredit(): void
+    public function test_anggota_tidak_bisa_membuka_menu_kredit(): void
     {
-        $karyawan = $this->user();
+        $anggota = $this->user(['role' => 'anggota', 'jabatan' => null]);
 
-        $this->actingAs($karyawan)->get(route('kredit.index'))->assertRedirect();
-        $this->actingAs($karyawan)->post(route('kredit.store'), [
-            'user_id' => $karyawan->user_id, 'nama_barang' => 'TV', 'pokok' => 1000000,
+        $this->actingAs($anggota)->get(route('kredit.index'))->assertForbidden();
+        $this->actingAs($anggota)->post(route('kredit.store'), [
+            'user_id' => $anggota->user_id, 'nama_barang' => 'TV', 'pokok' => 1000000,
             'tenor' => 10, 'metode_bayar' => 'bayar_sendiri',
-        ])->assertRedirect();
+        ])->assertForbidden();
 
         $this->assertSame(0, KreditBarang::count());
     }

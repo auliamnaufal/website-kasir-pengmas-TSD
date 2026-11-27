@@ -17,10 +17,12 @@ class KreditPlafonTest extends TestCase
     private function makeAnggota(): User
     {
         return User::create([
+            'nomor_anggota' => 'ANG'.uniqid(),
             'name' => 'Karyawan',
             'email' => 'karyawan+'.uniqid().'@example.com',
             'password' => bcrypt('password'),
-            'role' => 'karyawan',
+            'role' => 'anggota',
+            'must_change_password' => false,
         ]);
     }
 

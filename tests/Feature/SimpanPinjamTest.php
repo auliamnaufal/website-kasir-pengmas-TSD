@@ -34,18 +34,19 @@ class SimpanPinjamTest extends TestCase
     private function user(array $overrides = []): User
     {
         return User::create(array_merge([
+            'nomor_anggota' => 'ANG'.uniqid(),
             'name' => 'Anggota',
             'email' => 'anggota'.uniqid().'@example.com',
             'password' => bcrypt('password'),
-            'role' => 'karyawan',
+            'role' => 'anggota',
             'jabatan' => 'Staff',
-            'gaji' => 10000000, // batas potong gaji 5 jt / periode
+            'must_change_password' => false,
         ], $overrides));
     }
 
     private function admin(): User
     {
-        return $this->user(['role' => 'admin', 'jabatan' => null, 'gaji' => null]);
+        return $this->user(['role' => 'admin', 'jabatan' => null]);
     }
 
     private function service(): PinjamanService
@@ -107,27 +108,14 @@ class SimpanPinjamTest extends TestCase
         ]);
     }
 
-    public function test_potong_gaji_ditolak_bila_gaji_belum_dikonfigurasi(): void
+    public function test_potong_gaji_tidak_memerlukan_data_gaji(): void
     {
-        $anggota = $this->user(['gaji' => null]);
+        $anggota = $this->user(['jabatan' => null]);
 
         $pinjaman = $this->ajukan($anggota, metode: 'potong_gaji');
 
-        $this->assertSame('ditolak', $pinjaman->status);
-        $this->assertStringContainsString('belum dikonfigurasi', $pinjaman->alasan_penolakan);
-        $this->assertCount(0, $pinjaman->angsuran()->get());
-        $this->assertDatabaseCount('simpanan', 0);
-    }
-
-    public function test_potong_gaji_ditolak_bila_angsuran_melebihi_batas_potongan(): void
-    {
-        $anggota = $this->user(['gaji' => 2000000]); // batas 1 jt, angsuran 1,1 jt
-
-        $pinjaman = $this->ajukan($anggota, metode: 'potong_gaji');
-
-        $this->assertSame('ditolak', $pinjaman->status);
-        $this->assertStringContainsString('melebihi batas', $pinjaman->alasan_penolakan);
-        $this->assertDatabaseCount('piutang', 0);
+        $this->assertSame('aktif', $pinjaman->status);
+        $this->assertSame(10, Piutang::where('source_type', 'pinjaman')->count());
     }
 
     public function test_plafon_outstanding_menolak_otomatis_di_atas_50_juta(): void
@@ -343,14 +331,14 @@ class SimpanPinjamTest extends TestCase
         $this->assertDatabaseCount('pinjaman', 0);
     }
 
-    public function test_non_admin_tidak_bisa_mengakses_simpan_pinjam(): void
+    public function test_anggota_tidak_bisa_mengakses_simpan_pinjam(): void
     {
-        $karyawan = $this->user();
+        $anggota = $this->user(['role' => 'anggota', 'jabatan' => null]);
 
-        $this->actingAs($karyawan)->get(route('simpan-pinjam.index'))->assertRedirect();
-        $this->actingAs($karyawan)->post(route('simpan-pinjam.store'), [
-            'user_id' => $karyawan->user_id, 'pokok' => 1000000, 'tenor' => 10, 'metode_bayar' => 'bayar_sendiri',
-        ])->assertRedirect();
+        $this->actingAs($anggota)->get(route('simpan-pinjam.index'))->assertForbidden();
+        $this->actingAs($anggota)->post(route('simpan-pinjam.store'), [
+            'user_id' => $anggota->user_id, 'pokok' => 1000000, 'tenor' => 10, 'metode_bayar' => 'bayar_sendiri',
+        ])->assertForbidden();
 
         $this->assertDatabaseCount('pinjaman', 0);
     }

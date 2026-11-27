@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasCreator;
 use Carbon\Carbon;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Model;
 
 class Piutang extends Model
 {
+    use HasCreator;
+
     protected $table = 'piutang';
 
     protected $fillable = [
@@ -19,6 +22,7 @@ class Piutang extends Model
         'period',
         'settled_at',
         'settled_by',
+        'created_by',
     ];
 
     protected $casts = [
@@ -51,41 +55,5 @@ class Piutang extends Model
         return $carbon->day >= 16
             ? $carbon->copy()->addMonth()->format('Y-m')
             : $carbon->format('Y-m');
-    }
-
-    /**
-     * Would adding $newAmount to $pegawai's belum_lunas piutang for $period push
-     * them past their jabatan's max_potongan_persen of gaji? A pegawai whose
-     * gaji or jabatan_configs row isn't set up fails closed (treated as
-     * exceeding) rather than being exempted from the check.
-     */
-    public static function wouldExceedLimit(User $pegawai, string $period, float $newAmount): bool
-    {
-        $sisa = static::sisaBatas($pegawai, $period);
-
-        return $sisa === null || $newAmount > $sisa;
-    }
-
-    /**
-     * Remaining potong-gaji room for $pegawai in $period (batas - piutang
-     * belum_lunas), never below 0. Null when gaji/jabatan isn't set up — the
-     * same fail-closed case wouldExceedLimit() rejects.
-     */
-    public static function sisaBatas(User $pegawai, string $period): ?float
-    {
-        $jabatanConfig = $pegawai->jabatanConfig;
-
-        if ($pegawai->gaji === null || $jabatanConfig === null) {
-            return null;
-        }
-
-        $existingPiutang = static::where('user_id', $pegawai->user_id)
-            ->where('status', 'belum_lunas')
-            ->where('period', $period)
-            ->sum('amount');
-
-        $limit = $pegawai->gaji * $jabatanConfig->max_potongan_persen / 100;
-
-        return max(0, $limit - $existingPiutang);
     }
 }

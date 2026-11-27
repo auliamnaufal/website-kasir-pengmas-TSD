@@ -8,7 +8,7 @@
 @section('isi')
     <table class="info">
         <tr><td style="width: 35%">Nama anggota</td><td>: {{ $pinjaman->user->name }}</td></tr>
-        <tr><td>ID pegawai</td><td>: {{ $pinjaman->user->employee_id ?? '-' }}</td></tr>
+        <tr><td>Nomor anggota</td><td>: {{ $pinjaman->user->nomor_anggota ?? '-' }}</td></tr>
         <tr><td>Jabatan</td><td>: {{ $pinjaman->user->jabatan ?? '-' }}</td></tr>
         <tr><td>Tanggal pinjaman</td><td>: {{ $pinjaman->tanggal_pengajuan->format('d/m/Y') }}</td></tr>
         <tr><td>Tanggal lunas</td><td>: {{ $pinjaman->dilunasi_pada->format('d/m/Y') }}</td></tr>

@@ -11,7 +11,7 @@
         <div class="d-flex justify-content-between align-items-center">
             <div>
                 <h3 class="text-primary fw-bold mb-0">Kredit {{ $kredit->nomor() }}</h3>
-                <p class="text-muted mb-0">{{ $kredit->user->employee_id }} — {{ $kredit->user->name }} {{ $kredit->user->jabatan ? "({$kredit->user->jabatan})" : '' }}</p>
+                <p class="text-muted mb-0">{{ $kredit->user->nomor_anggota }} — {{ $kredit->user->name }} {{ $kredit->user->jabatan ? "({$kredit->user->jabatan})" : '' }}</p>
             </div>
             <div>
                 <a href="{{ route('kredit.index') }}" class="btn btn-outline-secondary">Kembali</a>

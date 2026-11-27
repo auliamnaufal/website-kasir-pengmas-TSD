@@ -51,7 +51,7 @@
                         <tbody>
                             @forelse ($per_anggota as $baris)
                                 <tr>
-                                    <td>{{ $baris['anggota']->employee_id }}</td>
+                                    <td>{{ $baris['anggota']->nomor_anggota }}</td>
                                     <td>{{ $baris['anggota']->name }}</td>
                                     <td>{{ $baris['jumlah_kredit'] }}</td>
                                     <td>{{ $rp($baris['pokok']) }}</td>

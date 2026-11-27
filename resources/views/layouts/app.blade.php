@@ -105,7 +105,6 @@
             <!-- Sidebar -->
             <nav class="sidebar sidebar-offcanvas" id="sidebar">
                 <ul class="nav">
-                    <!-- Sidebar for Admin -->
                     @if(Auth::user()->role === 'admin')
                     <li class="nav-item">
                         <a class="nav-link" href="{{ route('admin.dashboard') }}">
@@ -113,6 +112,9 @@
                             <span class="menu-title">Dashboard</span>
                         </a>
                     </li>
+                    @endif
+
+                    @if(in_array(Auth::user()->role, ['admin', 'kasir'], true))
                     <li class="nav-item">
                         <a class="nav-link" href="{{ route('kasir.index') }}">
                             <i class="icon-grid menu-icon mdi mdi-cash-multiple"></i>
@@ -128,13 +130,7 @@
                     <li class="nav-item">
                         <a class="nav-link" href="{{ route('karyawan.index') }}">
                             <i class="icon-head menu-icon mdi mdi-account-multiple"></i>
-                            <span class="menu-title">Kelola Pegawai</span>
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ route('jabatan-config.index') }}">
-                            <i class="icon-columns menu-icon mdi mdi-cog"></i>
-                            <span class="menu-title">Konfigurasi Jabatan</span>
+                            <span class="menu-title">Daftar Akun</span>
                         </a>
                     </li>
                     <li class="nav-item">
@@ -157,21 +153,42 @@
                     </li>
                     @endif
 
-                    <!-- Sidebar for Karyawan -->
-                    @if(Auth::user()->role === 'karyawan')
+                    @if(Auth::user()->role === 'admin')
                     <li class="nav-item">
-                        <a class="nav-link" href="{{ route('kasir.index') }}">
-                            <i class="icon-grid menu-icon mdi mdi-cash-multiple"></i>
-                            <span class="menu-title">Kasir</span>
+                        <a class="nav-link" href="{{ route('bagian.index') }}">
+                            <i class="icon-columns menu-icon mdi mdi-domain"></i>
+                            <span class="menu-title">Bagian</span>
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link" href="{{ route('products.index') }}">
-                            <i class="icon-columns menu-icon"></i>
-                            <span class="menu-title">Kelola Produk</span>
+                        <a class="nav-link" href="{{ route('jabatan-config.index') }}">
+                            <i class="icon-columns menu-icon mdi mdi-cog"></i>
+                            <span class="menu-title">Konfigurasi Jabatan</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ route('audit.index') }}">
+                            <i class="icon-columns menu-icon mdi mdi-clipboard-text"></i>
+                            <span class="menu-title">Audit Log</span>
                         </a>
                     </li>
                     @endif
+
+                    @if(Auth::user()->role === 'anggota')
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ route('tagihan-saya') }}">
+                            <i class="icon-grid menu-icon mdi mdi-file-document"></i>
+                            <span class="menu-title">Tagihan Saya</span>
+                        </a>
+                    </li>
+                    @endif
+
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ route('password.edit') }}">
+                            <i class="icon-columns menu-icon mdi mdi-key"></i>
+                            <span class="menu-title">Ganti Kata Sandi</span>
+                        </a>
+                    </li>
                 </ul>
             </nav>
             <!-- Sidebar end -->

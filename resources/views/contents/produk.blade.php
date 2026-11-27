@@ -192,10 +192,14 @@
                             <a href="#" data-bs-toggle="modal" data-bs-target="#editProductModal{{ $product->product_id }}" class="btn btn-sm btn-warning text-white me-2">
                                 <i class="mdi mdi-pencil"></i> Edit
                             </a>
-                            <!-- Tombol Delete dengan SweetAlert2 -->
-                            <button class="btn btn-sm btn-danger delete-product" data-id="{{ $product->product_id }}" data-name="{{ $product->product_name }}">
-                                <i class="mdi mdi-delete"></i> Hapus Produk
+                            @if($product->is_active)
+                            <!-- Tombol Nonaktifkan dengan SweetAlert2 -->
+                            <button class="btn btn-sm btn-danger nonaktifkan-product" data-id="{{ $product->product_id }}" data-name="{{ $product->product_name }}">
+                                <i class="mdi mdi-close-circle"></i> Nonaktifkan
                             </button>
+                            @else
+                            <span class="badge bg-secondary">Nonaktif</span>
+                            @endif
                             <!-- Tombol Tambah Stok -->
                             <button class="btn btn-success btn-sm tambah-stok" data-bs-toggle="modal" data-bs-target="#stokModal" data-mode="tambah" data-kode="{{ $product->product_id }}" data-nama="{{ $product->product_name }}">
                                 Tambah Stok
@@ -279,6 +283,13 @@
                                         <div class="mb-3">
                                             <label for="kode_perkiraan{{ $product->product_id }}" class="form-label">Kode Perkiraan (opsional)</label>
                                             <input type="text" class="form-control" id="kode_perkiraan{{ $product->product_id }}" name="kode_perkiraan" value="{{ $product->kode_perkiraan }}">
+                                        </div>
+
+                                        <input type="hidden" name="is_active" value="0">
+                                        <div class="form-check mb-3">
+                                            <input type="checkbox" name="is_active" value="1" class="form-check-input"
+                                                id="produkAktif{{ $product->product_id }}" @checked($product->is_active)>
+                                            <label class="form-check-label" for="produkAktif{{ $product->product_id }}">Aktif</label>
                                         </div>
 
                                         <button type="submit" class="btn btn-primary">Update Produk</button>
@@ -647,29 +658,28 @@
         const productTableBody = document.getElementById('productTableBody');
 
         productTableBody.addEventListener('click', function (event) {
-            if (event.target.closest('.delete-product')) {
-                const button = event.target.closest('.delete-product');
+            if (event.target.closest('.nonaktifkan-product')) {
+                const button = event.target.closest('.nonaktifkan-product');
                 const productId = button.getAttribute('data-id');
-                console.log(productId);
                 const productName = button.getAttribute('data-name');
-                
+
                 Swal.fire({
-                    title: `Hapus Produk: ${productName}?`,
-                    text: "Anda tidak akan bisa mengembalikan data yang sudah dihapus!",
+                    title: `Nonaktifkan Produk: ${productName}?`,
+                    text: "Produk tidak akan muncul sebagai pilihan jual, tetapi riwayatnya tetap tersimpan.",
                     icon: 'warning',
                     showCancelButton: true,
                     confirmButtonColor: '#3085d6',
                     cancelButtonColor: '#d33',
-                    confirmButtonText: 'Hapus',
+                    confirmButtonText: 'Nonaktifkan',
                     cancelButtonText: 'Batal'
                 }).then((result) => {
                     if (result.isConfirmed) {
                         const form = document.createElement('form');
                         form.method = 'POST';
-                        form.action = `/kelola/produk/${productId}`;
+                        form.action = `/kelola/produk/${productId}/nonaktifkan`;
                         form.innerHTML = `
                             @csrf
-                            @method('DELETE')
+                            @method('PATCH')
                         `;
                         document.body.appendChild(form);
                         form.submit();
@@ -733,7 +743,7 @@
                         let row = document.createElement('tr');
                         row.className = 'product-row';
                         row.innerHTML = `
-                            <td><img src="data:image/png;base64,{{ $product->getBarcodeBase64() }}" alt="Barcode"></td>
+                            <td>${product.product_id}</td>
                             <td>${product.product_name}</td>
                             <td>${product.quantity_in_stock}</td>
                             <td>Rp${parseInt(product.harga_jual).toLocaleString('id-ID')}</td>
@@ -742,9 +752,9 @@
                                 <a href="#" data-bs-toggle="modal" data-bs-target="#editProductModal${ product.product_id }" class="btn btn-sm btn-warning text-white me-2">
                                     <i class="mdi mdi-pencil"></i> Edit
                                 </a>
-                                <!-- Tombol Delete dengan SweetAlert2 -->
-                                <button class="btn btn-sm btn-danger delete-product" data-id="${ product.product_id }" data-name="${ product.product_name }">
-                                    <i class="mdi mdi-delete"></i> Delete
+                                <!-- Tombol Nonaktifkan dengan SweetAlert2 -->
+                                <button class="btn btn-sm btn-danger nonaktifkan-product" data-id="${ product.product_id }" data-name="${ product.product_name }">
+                                    <i class="mdi mdi-close-circle"></i> Nonaktifkan
                                 </button>
                                 <!-- Tombol Tambah Stok -->
                                 <button class="btn btn-success btn-sm tambah-stok" data-bs-toggle="modal" data-bs-target="#stokModal" data-mode="tambah" data-kode="${ product.product_id }" data-nama="${ product.product_name }">

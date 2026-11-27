@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasCreator;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class Payment extends Model
 {
-    use HasFactory;
+    use HasCreator, HasFactory;
 
     protected $primaryKey = 'payment_id';
 
@@ -16,6 +17,7 @@ class Payment extends Model
         'payment_date',
         'payment_amount',
         'payment_method',
+        'created_by',
     ];
 
     // A payment belongs to an order

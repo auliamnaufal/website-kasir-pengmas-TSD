@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Bagian;
 use App\Models\JabatanConfig;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -14,10 +15,11 @@ class EmployeeMasterTest extends TestCase
     private function admin(): User
     {
         return User::create([
+            'nomor_anggota' => 'ADM-'.uniqid(),
             'name' => 'Admin',
-            'email' => 'admin@example.com',
             'password' => bcrypt('password'),
             'role' => 'admin',
+            'must_change_password' => false,
         ]);
     }
 
@@ -31,216 +33,220 @@ class EmployeeMasterTest extends TestCase
         ]);
     }
 
-    public function test_admin_can_create_karyawan_with_employee_id_auto_generated(): void
+    public function test_admin_creates_account_with_manual_nomor_anggota_and_default_role_anggota(): void
     {
-        $this->staffJabatan();
+        $admin = $this->admin();
 
-        $response = $this->actingAs($this->admin())->post(route('karyawan.store'), [
+        $response = $this->actingAs($admin)->post(route('karyawan.store'), [
+            'nomor_anggota' => 'ANG00123',
             'name' => 'Budi',
-            'email' => 'budi@gmail.com',
             'password' => 'password123',
             'password_confirmation' => 'password123',
-            'nik' => '1234567890123456',
-            'jabatan' => 'Staff',
-            'gaji' => 3000000,
         ]);
 
         $response->assertRedirect(route('karyawan.index'));
 
         $this->assertDatabaseHas('users', [
-            'email' => 'budi@gmail.com',
-            'nik' => '1234567890123456',
-            'jabatan' => 'Staff',
-            'gaji' => 3000000,
+            'nomor_anggota' => 'ANG00123',
+            'name' => 'Budi',
+            'role' => 'anggota',
+            'is_active' => true,
+            'must_change_password' => true,
+            'created_by' => $admin->user_id,
         ]);
-
-        $this->assertMatchesRegularExpression('/^EMP\d{5}$/', User::where('email', 'budi@gmail.com')->value('employee_id'));
     }
 
-    public function test_employee_id_sequential_across_karyawan_created(): void
+    public function test_nomor_anggota_is_required_and_unique(): void
     {
-        $this->staffJabatan();
         $admin = $this->admin();
 
         $this->actingAs($admin)->post(route('karyawan.store'), [
-            'name' => 'Budi',
-            'email' => 'budi@gmail.com',
+            'name' => 'Tanpa Nomor',
             'password' => 'password123',
             'password_confirmation' => 'password123',
-            'nik' => '1111111111111111',
-            'jabatan' => 'Staff',
-            'gaji' => 3000000,
+        ])->assertSessionHasErrors('nomor_anggota');
+
+        User::create([
+            'nomor_anggota' => 'ANG1',
+            'name' => 'Existing',
+            'password' => bcrypt('password'),
+            'role' => 'anggota',
         ]);
 
         $this->actingAs($admin)->post(route('karyawan.store'), [
-            'name' => 'Ani',
-            'email' => 'ani@gmail.com',
+            'nomor_anggota' => 'ANG1',
+            'name' => 'Duplikat',
             'password' => 'password123',
             'password_confirmation' => 'password123',
-            'nik' => '2222222222222222',
-            'jabatan' => 'Staff',
-            'gaji' => 3000000,
-        ]);
+        ])->assertSessionHasErrors('nomor_anggota');
 
-        $budiNumber = (int) substr(User::where('email', 'budi@gmail.com')->value('employee_id'), 3);
-        $aniNumber = (int) substr(User::where('email', 'ani@gmail.com')->value('employee_id'), 3);
-
-        $this->assertSame($budiNumber + 1, $aniNumber);
+        $this->assertDatabaseMissing('users', ['name' => 'Duplikat']);
     }
 
-    public function test_duplicate_nik_is_rejected(): void
+    public function test_email_and_nik_are_optional(): void
     {
-        $this->staffJabatan();
-        $admin = $this->admin();
-
-        $this->actingAs($admin)->post(route('karyawan.store'), [
-            'name' => 'Budi',
-            'email' => 'budi@gmail.com',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
-            'nik' => '1234567890123456',
-            'jabatan' => 'Staff',
-            'gaji' => 3000000,
-        ]);
-
-        $response = $this->actingAs($admin)->post(route('karyawan.store'), [
-            'name' => 'Ani',
-            'email' => 'ani@gmail.com',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
-            'nik' => '1234567890123456',
-            'jabatan' => 'Staff',
-            'gaji' => 3000000,
-        ]);
-
-        $response->assertSessionHasErrors('nik');
-        $this->assertDatabaseMissing('users', ['email' => 'ani@gmail.com']);
-    }
-
-    public function test_jabatan_must_be_one_of_configured_jabatan_configs(): void
-    {
-        $this->staffJabatan();
-
-        $response = $this->actingAs($this->admin())->post(route('karyawan.store'), [
-            'name' => 'Budi',
-            'email' => 'budi@gmail.com',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
-            'nik' => '1234567890123456',
-            'jabatan' => 'NotConfigured',
-            'gaji' => 3000000,
-        ]);
-
-        $response->assertSessionHasErrors('jabatan');
-        $this->assertDatabaseMissing('users', ['email' => 'budi@gmail.com']);
-    }
-
-    public function test_employee_id_cannot_be_set_manually_through_the_form(): void
-    {
-        $this->staffJabatan();
-
         $this->actingAs($this->admin())->post(route('karyawan.store'), [
-            'name' => 'Budi',
-            'email' => 'budi@gmail.com',
+            'nomor_anggota' => 'ANG002',
+            'name' => 'Tanpa Kontak',
             'password' => 'password123',
             'password_confirmation' => 'password123',
-            'nik' => '1234567890123456',
-            'jabatan' => 'Staff',
-            'gaji' => 3000000,
-            'employee_id' => 'EMP99999',
-        ]);
+        ])->assertRedirect(route('karyawan.index'));
 
-        $this->assertDatabaseMissing('users', ['employee_id' => 'EMP99999']);
-        $this->assertMatchesRegularExpression('/^EMP\d{5}$/', User::where('email', 'budi@gmail.com')->value('employee_id'));
+        $user = User::where('nomor_anggota', 'ANG002')->firstOrFail();
+        $this->assertNull($user->email);
+        $this->assertNull($user->nik);
     }
 
-    public function test_karyawan_create_form_is_reachable(): void
+    public function test_nomor_anggota_cannot_be_changed_after_creation(): void
+    {
+        $user = User::create([
+            'nomor_anggota' => 'ANG003',
+            'name' => 'Budi',
+            'password' => bcrypt('password'),
+            'role' => 'anggota',
+        ]);
+
+        $this->actingAs($this->admin())->put(route('karyawan.update', $user->user_id), [
+            'name' => 'Budi Santoso',
+            'role' => 'anggota',
+            'nomor_anggota' => 'ANG999',
+        ]);
+
+        $this->assertSame('ANG003', $user->fresh()->nomor_anggota);
+    }
+
+    public function test_admin_can_update_role_and_bagian(): void
+    {
+        $bagian = Bagian::create(['nama' => 'Umum', 'is_active' => true]);
+        $user = User::create([
+            'nomor_anggota' => 'ANG004',
+            'name' => 'Budi',
+            'password' => bcrypt('password'),
+            'role' => 'anggota',
+        ]);
+
+        $this->actingAs($this->admin())->put(route('karyawan.update', $user->user_id), [
+            'name' => 'Budi Santoso',
+            'role' => 'kasir',
+            'bagian_id' => $bagian->id,
+            'email' => 'budi@example.com',
+            'phone' => '08123456789',
+            'is_active' => '1',
+        ])->assertRedirect(route('karyawan.index'));
+
+        $this->assertDatabaseHas('users', [
+            'user_id' => $user->user_id,
+            'name' => 'Budi Santoso',
+            'role' => 'kasir',
+            'bagian_id' => $bagian->id,
+            'email' => 'budi@example.com',
+            'phone' => '08123456789',
+        ]);
+    }
+
+    public function test_admin_deactivates_instead_of_deleting(): void
+    {
+        $admin = $this->admin();
+        $user = User::create([
+            'nomor_anggota' => 'ANG005',
+            'name' => 'Budi',
+            'password' => bcrypt('password'),
+            'role' => 'anggota',
+        ]);
+
+        $this->actingAs($admin)
+            ->patch(route('karyawan.nonaktifkan', $user->user_id))
+            ->assertRedirect(route('karyawan.index'));
+
+        $this->assertDatabaseHas('users', ['user_id' => $user->user_id, 'is_active' => false]);
+    }
+
+    public function test_admin_can_reset_password_to_a_temporary_one(): void
+    {
+        $admin = $this->admin();
+        $user = User::create([
+            'nomor_anggota' => 'ANG006',
+            'name' => 'Budi',
+            'password' => bcrypt('password'),
+            'role' => 'anggota',
+            'must_change_password' => false,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('karyawan.reset-password', $user->user_id))
+            ->assertRedirect(route('karyawan.index'))
+            ->assertSessionHas('temporary_password');
+
+        $this->assertTrue($user->fresh()->must_change_password);
+        $this->assertNotSame('password', $user->fresh()->password);
+    }
+
+    public function test_kasir_can_view_the_account_list_but_cannot_create_or_update(): void
+    {
+        $kasir = User::create([
+            'nomor_anggota' => 'ANG007',
+            'name' => 'Kasir',
+            'password' => bcrypt('password'),
+            'role' => 'kasir',
+            'must_change_password' => false,
+        ]);
+        $target = User::create([
+            'nomor_anggota' => 'ANG008',
+            'name' => 'Target',
+            'password' => bcrypt('password'),
+            'role' => 'anggota',
+        ]);
+
+        $this->actingAs($kasir)->get(route('karyawan.index'))->assertOk();
+        $this->actingAs($kasir)->get(route('karyawan.create'))->assertForbidden();
+        $this->actingAs($kasir)->post(route('karyawan.store'), [])->assertForbidden();
+        $this->actingAs($kasir)->put(route('karyawan.update', $target->user_id), [])->assertForbidden();
+    }
+
+    public function test_admin_cannot_demote_or_deactivate_their_own_account(): void
+    {
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->put(route('karyawan.update', $admin->user_id), [
+            'name' => $admin->name,
+            'role' => 'anggota',
+            'is_active' => '1',
+        ])->assertSessionHasErrors('role');
+
+        $this->actingAs($admin)->put(route('karyawan.update', $admin->user_id), [
+            'name' => $admin->name,
+            'role' => 'admin',
+            'is_active' => '0',
+        ])->assertSessionHasErrors('role');
+
+        $this->assertDatabaseHas('users', ['user_id' => $admin->user_id, 'role' => 'admin', 'is_active' => true]);
+    }
+
+    public function test_nomor_anggota_is_immutable_at_the_model_level(): void
+    {
+        $user = User::create([
+            'nomor_anggota' => 'ANG-IMMUTABLE',
+            'name' => 'Budi',
+            'password' => bcrypt('password'),
+            'role' => 'anggota',
+        ]);
+
+        $this->expectException(\InvalidArgumentException::class);
+
+        $user->update(['nomor_anggota' => 'ANG-BARU']);
+    }
+
+    public function test_karyawan_create_form_shows_identity_fields_without_gaji(): void
     {
         $this->staffJabatan();
 
         $response = $this->actingAs($this->admin())->get(route('karyawan.create'));
 
-        $response->assertStatus(200);
-        $response->assertSee('name="nik"', false);
+        $response->assertOk();
+        $response->assertSee('name="nomor_anggota"', false);
+        $response->assertSee('name="phone"', false);
+        $response->assertSee('name="bagian_id"', false);
+        $response->assertDontSee('name="gaji"', false);
         $response->assertSee('name="jabatan"', false);
-        $response->assertSee('name="gaji"', false);
-        $response->assertSee('Staff');
-    }
-
-    public function test_admin_can_edit_karyawan_data(): void
-    {
-        $this->staffJabatan();
-        JabatanConfig::create([
-            'jabatan' => 'Kasubag',
-            'level' => 2,
-            'simpanan_wajib' => 150000,
-            'max_potongan_persen' => 50,
-        ]);
-
-        $karyawan = User::create([
-            'name' => 'Budi',
-            'email' => 'budi@gmail.com',
-            'password' => bcrypt('password'),
-            'role' => 'karyawan',
-            'nik' => '1111111111111111',
-            'jabatan' => 'Staff',
-            'gaji' => 3000000,
-        ]);
-
-        $response = $this->actingAs($this->admin())->put(route('karyawan.update', $karyawan->user_id), [
-            'name' => 'Budi Santoso',
-            'email' => 'budi.santoso@gmail.com',
-            'nik' => '2222222222222222',
-            'jabatan' => 'Kasubag',
-            'gaji' => 4000000,
-        ]);
-
-        $response->assertRedirect(route('karyawan.index'));
-        $this->assertDatabaseHas('users', [
-            'user_id' => $karyawan->user_id,
-            'name' => 'Budi Santoso',
-            'email' => 'budi.santoso@gmail.com',
-            'nik' => '2222222222222222',
-            'jabatan' => 'Kasubag',
-            'gaji' => 4000000,
-        ]);
-    }
-
-    public function test_non_admin_cannot_edit_karyawan_data(): void
-    {
-        $this->staffJabatan();
-
-        $karyawan = User::create([
-            'name' => 'Budi',
-            'email' => 'budi@gmail.com',
-            'password' => bcrypt('password'),
-            'role' => 'karyawan',
-            'nik' => '1111111111111111',
-            'jabatan' => 'Staff',
-            'gaji' => 3000000,
-        ]);
-
-        $other = User::create([
-            'name' => 'Siti',
-            'email' => 'siti@example.com',
-            'password' => bcrypt('password'),
-            'role' => 'karyawan',
-            'jabatan' => 'Staff',
-        ]);
-
-        $response = $this->actingAs($other)->put(route('karyawan.update', $karyawan->user_id), [
-            'name' => 'Hacked',
-            'email' => 'budi@gmail.com',
-            'nik' => '1111111111111111',
-            'jabatan' => 'Staff',
-            'gaji' => 999999999,
-        ]);
-
-        $response->assertStatus(302);
-        $this->assertDatabaseHas('users', [
-            'user_id' => $karyawan->user_id,
-            'name' => 'Budi',
-            'gaji' => 3000000,
-        ]);
     }
 }

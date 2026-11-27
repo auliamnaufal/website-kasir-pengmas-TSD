@@ -2,13 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasCreator;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Milon\Barcode\DNS1D;
 
 class Product extends Model
 {
-    use HasFactory;
+    use HasCreator, HasFactory;
 
     protected $primaryKey = 'product_id';
     public $incrementing = false; // Supaya product_id tidak auto-increment
@@ -22,6 +23,12 @@ class Product extends Model
         'harga_jual',
         'deskripsi',
         'kode_perkiraan',
+        'is_active',
+        'created_by',
+    ];
+
+    protected $casts = [
+        'is_active' => 'boolean',
     ];
 
     // Event saat produk sedang dibuat

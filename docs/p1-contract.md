@@ -1,5 +1,12 @@
 # P1 Data & Kasir Contract — for P2/P3
 
+> **Superseded 27 Nov 2026** by `docs/rencana-implementasi-kasir.md` (issues 1–5)
+> and ADR-0001/0002/0005. Key changes: `employee_id` is now `nomor_anggota`
+> (manual, login identity), roles are `admin`/`kasir`/`anggota`, `email` is
+> optional, `gaji` is no longer read by the application and all salary-based
+> limits were removed. The rest of this file is kept as historical context for
+> P2/P3.
+
 Final schemas and authorization rules delivered by P1 (spec #3). Read this instead
 of P1's source when building P2/P3 features that touch employees, salary-based
 authorization, or debt/credit (piutang) tracking.

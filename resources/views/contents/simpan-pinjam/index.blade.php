@@ -43,7 +43,7 @@
                             <option value="">Pilih anggota</option>
                             @foreach ($anggota as $user)
                                 <option value="{{ $user->user_id }}" @selected(request('user_id') == $user->user_id)>
-                                    {{ $user->employee_id }} — {{ $user->name }} {{ $user->jabatan ? "({$user->jabatan})" : '' }}
+                                    {{ $user->nomor_anggota }} — {{ $user->name }} {{ $user->jabatan ? "({$user->jabatan})" : '' }}
                                 </option>
                             @endforeach
                         </select>

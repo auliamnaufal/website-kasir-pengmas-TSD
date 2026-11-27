@@ -65,10 +65,12 @@ class LaporanTest extends TestCase
     private function admin(): User
     {
         return User::create([
+            'nomor_anggota' => 'ADM'.uniqid(),
             'name' => 'Admin',
             'email' => 'admin@example.com',
             'password' => bcrypt('password'),
             'role' => 'admin',
+            'must_change_password' => false,
         ]);
     }
 

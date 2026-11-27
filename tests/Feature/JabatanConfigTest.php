@@ -14,10 +14,12 @@ class JabatanConfigTest extends TestCase
     private function admin(): User
     {
         return User::create([
+            'nomor_anggota' => 'ADM'.uniqid(),
             'name' => 'Admin',
             'email' => 'admin@example.com',
             'password' => bcrypt('password'),
             'role' => 'admin',
+            'must_change_password' => false,
         ]);
     }
 
@@ -51,20 +53,18 @@ class JabatanConfigTest extends TestCase
         $updateResponse = $this->actingAs($admin)->put(route('jabatan-config.update', $config), [
             'level' => 1,
             'simpanan_wajib' => 120000,
-            'max_potongan_persen' => 60,
         ]);
 
         $updateResponse->assertRedirect(route('jabatan-config.index'));
         $this->assertDatabaseHas('jabatan_configs', [
             'jabatan' => 'Staff',
             'simpanan_wajib' => 120000,
-            'max_potongan_persen' => 60,
         ]);
 
         $nextResponse = $this->actingAs($admin)->get(route('jabatan-config.index'));
         $nextResponse->assertStatus(200);
         $nextResponse->assertSee('120000');
-        $nextResponse->assertSee('60');
+        $nextResponse->assertDontSee('name="max_potongan_persen"', false);
     }
 
     public function test_seeder_fills_four_default_jabatan_configs(): void
@@ -87,19 +87,20 @@ class JabatanConfigTest extends TestCase
             'max_potongan_persen' => 50,
         ]);
 
-        $karyawan = User::create([
-            'name' => 'Karyawan',
+        $kasir = User::create([
+            'nomor_anggota' => 'KSR'.uniqid(),
+            'name' => 'Kasir',
             'email' => 'karyawan@example.com',
             'password' => bcrypt('password'),
-            'role' => 'karyawan',
+            'role' => 'kasir',
+            'must_change_password' => false,
         ]);
 
-        $this->actingAs($karyawan)->get(route('jabatan-config.index'))->assertRedirect();
-        $this->actingAs($karyawan)->put(route('jabatan-config.update', $config), [
+        $this->actingAs($kasir)->get(route('jabatan-config.index'))->assertForbidden();
+        $this->actingAs($kasir)->put(route('jabatan-config.update', $config), [
             'level' => 1,
             'simpanan_wajib' => 999999,
-            'max_potongan_persen' => 99,
-        ])->assertRedirect();
+        ])->assertForbidden();
 
         $this->assertDatabaseHas('jabatan_configs', ['jabatan' => 'Staff', 'simpanan_wajib' => 100000]);
     }

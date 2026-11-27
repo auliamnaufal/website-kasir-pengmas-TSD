@@ -2,16 +2,14 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use App\Models\Piutang;
-use App\Models\Product;
 use App\Models\Order;
 use App\Models\OrderDetail;
 use App\Models\Payment;
-use App\Models\User;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Validation\ValidationException;
-use charlieuki\ReceiptPrinter\ReceiptPrinter as ReceiptPrinter;
+use App\Models\Piutang;
+use App\Models\Product;
+use App\Services\AuditLogger;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class KasirController extends Controller
 {
@@ -21,8 +19,11 @@ class KasirController extends Controller
         $searchTerm = $request->get('query');
 
         // Ensure that the search term is treated as a string for product_id comparison
-        $products = Product::where('product_name', 'LIKE', '%' . $searchTerm . '%')
-            ->orWhereRaw("CAST(product_id AS CHAR) LIKE ?", ['%' . $searchTerm . '%'])
+        $products = Product::where('is_active', true)
+            ->where(function ($query) use ($searchTerm) {
+                $query->where('product_name', 'LIKE', '%' . $searchTerm . '%')
+                    ->orWhereRaw("CAST(product_id AS CHAR) LIKE ?", ['%' . $searchTerm . '%']);
+            })
             ->get();
 
         // Return the search result as JSON
@@ -30,13 +31,18 @@ class KasirController extends Controller
     }
 
 
-    public function prosesPembayaran(Request $request)
+    public function prosesPembayaran(Request $request, AuditLogger $audit)
     {
         $request->validate([
             'payment_method' => 'required|string|in:Pembayaran Tunai,Pembayaran QRIS,Pembayaran Potong Gaji',
-            'user_id' => 'nullable|integer|exists:users,user_id|required_if:payment_method,Pembayaran Potong Gaji',
+            'user_id' => [
+                'nullable',
+                'integer',
+                'required_if:payment_method,Pembayaran Potong Gaji',
+                Rule::exists('users', 'user_id')->where('is_active', true),
+            ],
             'products' => 'required|array',
-            'products.*.id' => 'required|string',
+            'products.*.id' => ['required', 'string', Rule::exists('products', 'product_id')->where('is_active', true)],
             'products.*.quantity' => 'required|integer|min:1',
             'products.*.price' => 'required|integer',
         ]);
@@ -62,13 +68,6 @@ class KasirController extends Controller
 
         if ($paymentMethod === 'potong_gaji') {
             $period = Piutang::periodFor(now());
-            $pegawai = User::find($userId);
-
-            if (Piutang::wouldExceedLimit($pegawai, $period, $totalAmount)) {
-                throw ValidationException::withMessages([
-                    'payment_method' => 'Transaksi ditolak: melebihi batas maksimum potong gaji pegawai ini untuk periode berjalan.',
-                ]);
-            }
         }
 
         // Process each product (e.g., save the order to the database)
@@ -76,6 +75,7 @@ class KasirController extends Controller
         $order = Order::create([
             'order_date' => now(),
             'user_id' => $userId,
+            'created_by' => auth()->id(),
         ]);
 
         foreach ($products as $product) {
@@ -127,7 +127,20 @@ class KasirController extends Controller
             'payment_date' => now(),
             'payment_amount' => $totalAmount,
             'payment_method' => $paymentMethod,
+            'created_by' => auth()->id(),
         ]);
+
+        $audit->record(
+            'pembayaran.dibuat',
+            'payments',
+            $payment->payment_id,
+            null,
+            [
+                'order_id' => $order->order_id,
+                'payment_amount' => $totalAmount,
+                'payment_method' => $paymentMethod,
+            ],
+        );
 
         if ($paymentMethod === 'potong_gaji') {
             Piutang::create([
@@ -137,8 +150,22 @@ class KasirController extends Controller
                 'amount' => $totalAmount,
                 'status' => 'belum_lunas',
                 'period' => $period,
+                'created_by' => auth()->id(),
             ]);
         }
+
+        $audit->record(
+            'penjualan.dibuat',
+            'orders',
+            $order->order_id,
+            null,
+            [
+                'order_id' => $order->order_id,
+                'user_id' => $userId,
+                'payment_method' => $paymentMethod,
+                'total' => $totalAmount,
+            ],
+        );
 
         $receiptData = [
             'store_name' => 'My Store Name',

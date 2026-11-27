@@ -34,12 +34,12 @@ class DemoSeeder extends Seeder
         }
 
         $admin = User::where('role', 'admin')->first();
-        $a = $this->anggota('Andi Pratama', 'Staff', 4000000, '3200000000000011');
-        $b = $this->anggota('Bunga Lestari', 'Staff', 3000000, '3200000000000012');
-        $c = $this->anggota('Candra Wijaya', 'Kasubag', 6000000, '3200000000000013');
-        $d = $this->anggota('Dewi Anggraini', 'Kabag', 9000000, '3200000000000014');
-        $e = $this->anggota('Eko Saputra', 'Staff', 500000, '3200000000000015'); // gaji kecil: potong gaji ditolak
-        $f = $this->anggota('Fitri Handayani', 'Direksi', 15000000, '3200000000000016');
+        $a = $this->anggota('Andi Pratama', 'Staff', '3200000000000011', 'ANG00011');
+        $b = $this->anggota('Bunga Lestari', 'Staff', '3200000000000012', 'ANG00012');
+        $c = $this->anggota('Candra Wijaya', 'Kasubag', '3200000000000013', 'ANG00013');
+        $d = $this->anggota('Dewi Anggraini', 'Kabag', '3200000000000014', 'ANG00014');
+        $e = $this->anggota('Eko Saputra', 'Staff', '3200000000000015', 'ANG00015');
+        $f = $this->anggota('Fitri Handayani', 'Direksi', '3200000000000016', 'ANG00016');
 
         // Simpanan: wajib 3 periode terakhir + sukarela.
         foreach ([2, 1, 0] as $mundur) {
@@ -67,7 +67,7 @@ class DemoSeeder extends Seeder
         $p4 = $pinjaman->ajukan($f, 5000000, 10, 'bayar_sendiri', now()->subMonths(11), false, $admin);
         $this->bayar($p4->angsuran, fn ($x) => $pinjaman->bayarAngsuran($x, $admin));
 
-        // Ditolak otomatis: melebihi plafon Rp50 jt, dan gaji kecil untuk potong gaji.
+        // Ditolak otomatis: melebihi plafon pinjaman.
         $pinjaman->ajukan($f, 60000000, 36, 'bayar_sendiri', now()->subDays(5), false, $admin);
         $pinjaman->ajukan($e, 5000000, 10, 'potong_gaji', now()->subDays(3), false, $admin);
 
@@ -88,28 +88,30 @@ class DemoSeeder extends Seeder
         $k4 = $kredit->ajukan($c, 'Kipas Angin', 1200000, 12, 'bayar_sendiri', now()->subMonths(13), $admin);
         $this->bayar($k4->angsuran, fn ($x) => $kredit->bayarAngsuran($x, $admin));
 
-        // Ditolak otomatis: melebihi plafon tahunan, dan potong gaji melebihi batas.
+        // Ditolak otomatis: melebihi plafon tahunan.
         $kredit->ajukan($f, 'Sofa', 6500000, 12, 'bayar_sendiri', now()->subDays(2), $admin);
         $kredit->ajukan($e, 'Kompor Gas', 3000000, 10, 'potong_gaji', now()->subDays(1), $admin);
 
-        // Piutang pembelian toko (potong gaji di kasir) supaya batas potongan terlihat terpakai.
+        // Piutang pembelian toko (potong gaji di kasir) sebagai contoh saldo berjalan.
         Piutang::create([
             'user_id' => $b->user_id, 'source_type' => 'pembelian', 'source_id' => 1,
             'amount' => 150000, 'status' => 'belum_lunas', 'period' => Piutang::periodFor(now()),
+            'created_by' => $admin?->user_id,
         ]);
     }
 
-    private function anggota(string $nama, string $jabatan, int $gaji, string $nik): User
+    private function anggota(string $nama, string $jabatan, string $nik, string $nomorAnggota): User
     {
         $email = strtolower(explode(' ', $nama)[0]).'@example.com';
 
         return User::firstOrCreate(['email' => $email], [
+            'nomor_anggota' => $nomorAnggota,
             'name' => $nama,
             'password' => Hash::make('password'),
-            'role' => 'karyawan',
+            'role' => 'anggota',
             'nik' => $nik,
             'jabatan' => $jabatan,
-            'gaji' => $gaji,
+            'must_change_password' => false,
         ]);
     }
 

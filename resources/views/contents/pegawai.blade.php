@@ -1,40 +1,46 @@
 @extends('layouts.app')
 
 @section('content')
-<meta name="csrf-token" content="{{ csrf_token() }}">
-
 <div class="container-fluid mt-4">
     <div class="row">
         <div class="col-12">
-
-            <!-- Daftar Akun Karyawan -->
             <div class="card mt-4">
                 <div class="card-header bg-secondary text-white d-flex justify-content-between align-items-center">
-                    <h5 class="mb-0">Daftar Akun Karyawan</h5>
-                    <a href="{{ route('karyawan.create') }}" class="btn btn-primary btn-sm">Tambah Karyawan</a>
+                    <h5 class="mb-0">Daftar Akun</h5>
+                    @if(Auth::user()->role === 'admin')
+                        <a href="{{ route('karyawan.create') }}" class="btn btn-primary btn-sm">Tambah Akun</a>
+                    @endif
                 </div>
                 <div class="card-body">
                     @if(session('success'))
                         <div id="successMessage" class="alert alert-success">
                             {{ session('success') }}
+                            @if(session('temporary_password'))
+                                <div class="mt-2"><strong>Catat sekarang, kata sandi ini tidak ditampilkan lagi.</strong></div>
+                            @endif
                         </div>
                     @endif
 
+                    @if($errors->any())
+                        <div class="alert alert-danger">{{ $errors->first() }}</div>
+                    @endif
+
                     @if($karyawans->isEmpty())
-                        <p class="text-center">Belum ada akun karyawan yang dibuat.</p>
+                        <p class="text-center">Belum ada akun.</p>
                     @else
                     <div class="table-responsive">
                         <table class="table table-bordered table-striped">
                             <thead class="bg-light">
                                 <tr>
                                     <th>No</th>
-                                    <th>Employee ID</th>
+                                    <th>Nomor Anggota</th>
                                     <th>Nama</th>
+                                    <th>Peran</th>
                                     <th>Email</th>
-                                    <th>NIK</th>
+                                    <th>Telepon</th>
+                                    <th>Bagian</th>
                                     <th>Jabatan</th>
-                                    <th>Gaji</th>
-                                    <th>Dibuat Pada</th>
+                                    <th>Status</th>
                                     <th>Aksi</th>
                                 </tr>
                             </thead>
@@ -42,64 +48,106 @@
                                 @foreach($karyawans as $index => $karyawan)
                                     <tr>
                                         <td>{{ $index + 1 }}</td>
-                                        <td>{{ $karyawan->employee_id ?? '-' }}</td>
+                                        <td>{{ $karyawan->nomor_anggota ?? '-' }}</td>
                                         <td>{{ $karyawan->name }}</td>
-                                        <td>{{ $karyawan->email }}</td>
-                                        <td>{{ $karyawan->nik ?? '-' }}</td>
+                                        <td>{{ ucfirst($karyawan->role) }}</td>
+                                        <td>{{ $karyawan->email ?? '-' }}</td>
+                                        <td>{{ $karyawan->phone ?? '-' }}</td>
+                                        <td>{{ $karyawan->bagian?->nama ?? '-' }}</td>
                                         <td>{{ $karyawan->jabatan ?? '-' }}</td>
-                                        <td>{{ $karyawan->gaji !== null ? 'Rp ' . number_format($karyawan->gaji, 0, ',', '.') : '-' }}</td>
-                                        <td>{{ $karyawan->created_at->format('d-m-Y H:i') }}</td>
                                         <td>
-                                            <button
-                                                class="btn btn-primary btn-sm"
-                                                data-bs-toggle="modal"
-                                                data-bs-target="#editModal{{ $karyawan->user_id }}">
-                                                Edit
-                                            </button>
-                                            <button
-                                                class="btn btn-danger btn-sm"
-                                                data-bs-toggle="modal"
-                                                data-bs-target="#deleteModal{{ $karyawan->user_id }}">
-                                                Hapus
-                                            </button>
+                                            <span class="badge {{ $karyawan->is_active ? 'bg-success' : 'bg-secondary' }}">
+                                                {{ $karyawan->is_active ? 'Aktif' : 'Nonaktif' }}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            @if(Auth::user()->role === 'admin')
+                                                <button class="btn btn-primary btn-sm" data-bs-toggle="modal"
+                                                    data-bs-target="#editModal{{ $karyawan->user_id }}">Edit</button>
+
+                                                <form action="{{ route('karyawan.reset-password', $karyawan->user_id) }}" method="POST"
+                                                    class="d-inline" onsubmit="return confirm('Reset kata sandi {{ $karyawan->name }}?')">
+                                                    @csrf
+                                                    <button type="submit" class="btn btn-warning btn-sm">Reset Sandi</button>
+                                                </form>
+
+                                                @if($karyawan->is_active && $karyawan->user_id !== Auth::id())
+                                                    <form action="{{ route('karyawan.nonaktifkan', $karyawan->user_id) }}" method="POST"
+                                                        class="d-inline" onsubmit="return confirm('Nonaktifkan akun {{ $karyawan->name }}?')">
+                                                        @csrf
+                                                        @method('PATCH')
+                                                        <button type="submit" class="btn btn-danger btn-sm">Nonaktifkan</button>
+                                                    </form>
+                                                @endif
+                                            @else
+                                                <span class="text-muted">Baca saja</span>
+                                            @endif
                                         </td>
                                     </tr>
 
-                                    <!-- Modal Edit Karyawan -->
-                                    <div class="modal fade" id="editModal{{ $karyawan->user_id }}" tabindex="-1" aria-labelledby="editModalLabel{{ $karyawan->user_id }}" aria-hidden="true">
+                                    @if(Auth::user()->role === 'admin')
+                                    <div class="modal fade" id="editModal{{ $karyawan->user_id }}" tabindex="-1" aria-hidden="true">
                                         <div class="modal-dialog">
                                             <form action="{{ route('karyawan.update', $karyawan->user_id) }}" method="POST">
                                                 @csrf
                                                 @method('PUT')
                                                 <div class="modal-content">
                                                     <div class="modal-header">
-                                                        <h5 class="modal-title" id="editModalLabel{{ $karyawan->user_id }}">Edit Karyawan</h5>
+                                                        <h5 class="modal-title">Edit Akun</h5>
                                                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                                                     </div>
                                                     <div class="modal-body">
+                                                        <div class="mb-3">
+                                                            <label class="form-label">Nomor Anggota</label>
+                                                            <input type="text" class="form-control" value="{{ $karyawan->nomor_anggota }}" disabled>
+                                                            <small class="text-muted">Nomor anggota tidak dapat diubah.</small>
+                                                        </div>
                                                         <div class="mb-3">
                                                             <label class="form-label">Nama</label>
                                                             <input type="text" name="name" class="form-control" value="{{ $karyawan->name }}" required>
                                                         </div>
                                                         <div class="mb-3">
-                                                            <label class="form-label">Email</label>
-                                                            <input type="email" name="email" class="form-control" value="{{ $karyawan->email }}" required>
+                                                            <label class="form-label">Peran</label>
+                                                            <select name="role" class="form-control" required>
+                                                                @foreach(\App\Models\User::ROLES as $role)
+                                                                    <option value="{{ $role }}" @selected($karyawan->role === $role)>{{ ucfirst($role) }}</option>
+                                                                @endforeach
+                                                            </select>
                                                         </div>
                                                         <div class="mb-3">
-                                                            <label class="form-label">NIK</label>
-                                                            <input type="text" name="nik" class="form-control" value="{{ $karyawan->nik }}" required>
+                                                            <label class="form-label">Email (opsional)</label>
+                                                            <input type="email" name="email" class="form-control" value="{{ $karyawan->email }}">
+                                                        </div>
+                                                        <div class="mb-3">
+                                                            <label class="form-label">Telepon (opsional)</label>
+                                                            <input type="text" name="phone" class="form-control" value="{{ $karyawan->phone }}">
+                                                        </div>
+                                                        <div class="mb-3">
+                                                            <label class="form-label">NIK (opsional)</label>
+                                                            <input type="text" name="nik" class="form-control" value="{{ $karyawan->nik }}">
+                                                        </div>
+                                                        <div class="mb-3">
+                                                            <label class="form-label">Bagian</label>
+                                                            <select name="bagian_id" class="form-control">
+                                                                <option value="">-</option>
+                                                                @foreach($bagians as $bagian)
+                                                                    <option value="{{ $bagian->id }}" @selected($karyawan->bagian_id === $bagian->id)>{{ $bagian->nama }}</option>
+                                                                @endforeach
+                                                            </select>
                                                         </div>
                                                         <div class="mb-3">
                                                             <label class="form-label">Jabatan</label>
-                                                            <select name="jabatan" class="form-control" required>
+                                                            <select name="jabatan" class="form-control">
+                                                                <option value="">-</option>
                                                                 @foreach($jabatanConfigs as $config)
                                                                     <option value="{{ $config->jabatan }}" @selected($karyawan->jabatan === $config->jabatan)>{{ $config->jabatan }}</option>
                                                                 @endforeach
                                                             </select>
                                                         </div>
-                                                        <div class="mb-3">
-                                                            <label class="form-label">Gaji</label>
-                                                            <input type="number" name="gaji" class="form-control" value="{{ $karyawan->gaji }}" min="0" step="1" required>
+                                                        <div class="form-check">
+                                                            <input type="checkbox" name="is_active" value="1" class="form-check-input"
+                                                                id="active{{ $karyawan->user_id }}" @checked($karyawan->is_active)>
+                                                            <label class="form-check-label" for="active{{ $karyawan->user_id }}">Aktif</label>
                                                         </div>
                                                     </div>
                                                     <div class="modal-footer">
@@ -109,28 +157,7 @@
                                             </form>
                                         </div>
                                     </div>
-
-                                    <!-- Modal Konfirmasi Hapus -->
-                                    <div class="modal fade" id="deleteModal{{ $karyawan->user_id }}" tabindex="-1" aria-labelledby="deleteModalLabel{{ $karyawan->user_id }}" aria-hidden="true">
-                                        <div class="modal-dialog">
-                                            <div class="modal-content">
-                                                <div class="modal-header">
-                                                    <h5 class="modal-title" id="deleteModalLabel{{ $karyawan->user_id }}">Konfirmasi Hapus</h5>
-                                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                                                </div>
-                                                <div class="modal-body">
-                                                    <p>Apakah Anda yakin ingin menghapus karyawan <strong>{{ $karyawan->name }}</strong> dengan email <strong>{{ $karyawan->email }}</strong>?</p>
-                                                </div>
-                                                <div class="modal-footer">
-                                                    <form action="{{ route('karyawan.destroy', $karyawan->email) }}" method="POST">
-                                                        @csrf
-                                                        @method('DELETE')
-                                                        <button type="submit" class="btn btn-danger">Hapus</button>
-                                                    </form>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
+                                    @endif
                                 @endforeach
                             </tbody>
                         </table>
@@ -145,8 +172,6 @@
 @section('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    // Tiap karyawan punya modal hapus sendiri (id deleteModal{user_id}) dengan form-nya sendiri,
-    // jadi tidak perlu mengubah action form lewat JavaScript.
     const successMessage = document.getElementById('successMessage');
     if (successMessage) {
         setTimeout(() => successMessage.style.display = 'none', 5000);

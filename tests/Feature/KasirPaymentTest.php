@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
-use App\Models\JabatanConfig;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
@@ -13,6 +12,27 @@ use Tests\TestCase;
 class KasirPaymentTest extends TestCase
 {
     use RefreshDatabase;
+
+    private function kasir(): User
+    {
+        return User::create([
+            'nomor_anggota' => 'KSR'.uniqid(),
+            'name' => 'Kasir',
+            'password' => bcrypt('password'),
+            'role' => 'kasir',
+            'must_change_password' => false,
+        ]);
+    }
+
+    private function anggota(string $name = 'Anggota'): User
+    {
+        return User::create([
+            'nomor_anggota' => 'ANG'.uniqid(),
+            'name' => $name,
+            'password' => bcrypt('password'),
+            'role' => 'anggota',
+        ]);
+    }
 
     private function makeProduct(int $stock = 10, int $price = 15000): Product
     {
@@ -27,11 +47,11 @@ class KasirPaymentTest extends TestCase
         ]);
     }
 
-    public function test_cash_payment_is_processed_without_selecting_a_pegawai(): void
+    public function test_cash_payment_is_processed_without_selecting_a_member(): void
     {
         $product = $this->makeProduct();
 
-        $response = $this->postJson(route('kasir.prosespembayaran'), [
+        $response = $this->actingAs($this->kasir())->postJson(route('kasir.prosespembayaran'), [
             'payment_method' => 'Pembayaran Tunai',
             'products' => [
                 ['id' => $product->product_id, 'quantity' => 2, 'price' => 15000],
@@ -52,7 +72,7 @@ class KasirPaymentTest extends TestCase
     {
         $product = $this->makeProduct();
 
-        $response = $this->postJson(route('kasir.prosespembayaran'), [
+        $response = $this->actingAs($this->kasir())->postJson(route('kasir.prosespembayaran'), [
             'payment_method' => 'Pembayaran QRIS',
             'products' => [
                 ['id' => $product->product_id, 'quantity' => 1, 'price' => 15000],
@@ -64,11 +84,11 @@ class KasirPaymentTest extends TestCase
         $this->assertDatabaseMissing('payments', ['payment_method' => 'credit_card']);
     }
 
-    public function test_potong_gaji_payment_is_rejected_without_a_pegawai(): void
+    public function test_potong_gaji_payment_is_rejected_without_a_member(): void
     {
         $product = $this->makeProduct();
 
-        $response = $this->postJson(route('kasir.prosespembayaran'), [
+        $response = $this->actingAs($this->kasir())->postJson(route('kasir.prosespembayaran'), [
             'payment_method' => 'Pembayaran Potong Gaji',
             'products' => [
                 ['id' => $product->product_id, 'quantity' => 1, 'price' => 15000],
@@ -81,27 +101,14 @@ class KasirPaymentTest extends TestCase
         $this->assertDatabaseCount('payments', 0);
     }
 
-    public function test_potong_gaji_payment_succeeds_with_a_pegawai_selected(): void
+    public function test_potong_gaji_payment_succeeds_with_a_member_selected(): void
     {
         $product = $this->makeProduct();
-        JabatanConfig::create([
-            'jabatan' => 'Staff',
-            'level' => 1,
-            'simpanan_wajib' => 100000,
-            'max_potongan_persen' => 50,
-        ]);
-        $pegawai = User::create([
-            'name' => 'Karyawan Satu',
-            'email' => 'karyawan1@example.com',
-            'password' => 'secret',
-            'role' => 'karyawan',
-            'jabatan' => 'Staff',
-            'gaji' => 1000000,
-        ]);
+        $anggota = $this->anggota('Karyawan Satu');
 
-        $response = $this->postJson(route('kasir.prosespembayaran'), [
+        $response = $this->actingAs($this->kasir())->postJson(route('kasir.prosespembayaran'), [
             'payment_method' => 'Pembayaran Potong Gaji',
-            'user_id' => $pegawai->user_id,
+            'user_id' => $anggota->user_id,
             'products' => [
                 ['id' => $product->product_id, 'quantity' => 1, 'price' => 15000],
             ],
@@ -109,6 +116,6 @@ class KasirPaymentTest extends TestCase
 
         $response->assertOk();
         $this->assertDatabaseHas('payments', ['payment_method' => 'potong_gaji']);
-        $this->assertSame($pegawai->user_id, Order::first()->user_id);
+        $this->assertSame($anggota->user_id, Order::first()->user_id);
     }
 }

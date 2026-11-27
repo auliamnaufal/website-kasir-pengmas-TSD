@@ -148,6 +148,6 @@ class SimpanPinjamController extends Controller
 
     private function anggota()
     {
-        return User::where('role', 'karyawan')->orWhereNotNull('jabatan')->orderBy('name')->get();
+        return User::aktif()->orderBy('name')->get();
     }
 }

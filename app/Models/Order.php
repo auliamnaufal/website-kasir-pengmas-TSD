@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasCreator;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class Order extends Model
 {
-    use HasFactory;
+    use HasCreator, HasFactory;
 
     protected $primaryKey = 'order_id';
     public $incrementing = True;
@@ -15,6 +16,7 @@ class Order extends Model
     protected $fillable = [
         'user_id',
         'order_date',
+        'created_by',
     ];
 
     // An order belongs to a user

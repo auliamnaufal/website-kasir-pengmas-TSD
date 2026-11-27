@@ -2,10 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\Category;
-use App\Models\JabatanConfig;
 use App\Models\Piutang;
-use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -14,20 +11,21 @@ class PiutangTandaiLunasTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function user(array $overrides = []): User
+    private function user(string $role, array $overrides = []): User
     {
         return User::create(array_merge([
-            'name' => 'User',
-            'email' => 'user'.uniqid().'@example.com',
+            'nomor_anggota' => strtoupper($role).uniqid(),
+            'name' => ucfirst($role),
             'password' => bcrypt('password'),
-            'role' => 'karyawan',
+            'role' => $role,
+            'must_change_password' => false,
         ], $overrides));
     }
 
-    private function piutang(User $pegawai, array $overrides = []): Piutang
+    private function piutang(User $anggota, array $overrides = []): Piutang
     {
         return Piutang::create(array_merge([
-            'user_id' => $pegawai->user_id,
+            'user_id' => $anggota->user_id,
             'source_type' => 'pembelian',
             'source_id' => 1,
             'amount' => 100000,
@@ -38,9 +36,9 @@ class PiutangTandaiLunasTest extends TestCase
 
     public function test_admin_can_mark_a_piutang_as_lunas(): void
     {
-        $admin = $this->user(['role' => 'admin']);
-        $pegawai = $this->user();
-        $piutang = $this->piutang($pegawai);
+        $admin = $this->user('admin');
+        $anggota = $this->user('anggota');
+        $piutang = $this->piutang($anggota);
 
         $response = $this->actingAs($admin)->put(route('piutang.tandai-lunas', $piutang));
 
@@ -51,15 +49,23 @@ class PiutangTandaiLunasTest extends TestCase
         $this->assertSame($admin->user_id, $piutang->settled_by);
     }
 
-    public function test_non_admin_is_denied(): void
+    public function test_kasir_can_mark_a_piutang_as_lunas(): void
     {
-        $karyawan = $this->user();
-        $pegawai = $this->user();
-        $piutang = $this->piutang($pegawai);
+        $kasir = $this->user('kasir');
+        $piutang = $this->piutang($this->user('anggota'));
 
-        $response = $this->actingAs($karyawan)->put(route('piutang.tandai-lunas', $piutang));
+        $this->actingAs($kasir)->put(route('piutang.tandai-lunas', $piutang))->assertRedirect();
 
-        $response->assertRedirect();
+        $this->assertSame('lunas', $piutang->fresh()->status);
+    }
+
+    public function test_anggota_cannot_mark_a_piutang_as_lunas(): void
+    {
+        $anggota = $this->user('anggota');
+        $piutang = $this->piutang($this->user('anggota'));
+
+        $this->actingAs($anggota)->put(route('piutang.tandai-lunas', $piutang))->assertForbidden();
+
         $this->assertDatabaseHas('piutang', ['id' => $piutang->id, 'status' => 'belum_lunas']);
     }
 
@@ -68,9 +74,8 @@ class PiutangTandaiLunasTest extends TestCase
         // Decision: reject (422) rather than silently re-settle — settled_at/settled_by
         // is an audit trail of the FIRST settlement (spec #3 story 18) and should not
         // be overwritten by a later click.
-        $admin = $this->user(['role' => 'admin']);
-        $pegawai = $this->user();
-        $piutang = $this->piutang($pegawai, [
+        $admin = $this->user('admin');
+        $piutang = $this->piutang($this->user('anggota'), [
             'status' => 'lunas',
             'settled_at' => '2026-01-01 00:00:00',
             'settled_by' => $admin->user_id,
@@ -81,41 +86,5 @@ class PiutangTandaiLunasTest extends TestCase
         $response->assertSessionHasErrors('status');
         $piutang->refresh();
         $this->assertSame('2026-01-01 00:00:00', $piutang->settled_at->format('Y-m-d H:i:s'));
-    }
-
-    public function test_once_lunas_a_piutang_is_excluded_from_the_kecukupan_gaji_limit_end_to_end(): void
-    {
-        JabatanConfig::create(['jabatan' => 'Staff', 'level' => 1, 'simpanan_wajib' => 100000, 'max_potongan_persen' => 50]);
-        $admin = $this->user(['role' => 'admin']);
-        $pegawai = $this->user(['jabatan' => 'Staff', 'gaji' => 1000000]); // limit = 500,000
-
-        $existing = $this->piutang($pegawai, ['amount' => 450000]);
-
-        $category = Category::create(['category_name' => 'Sembako']);
-        $product = Product::create([
-            'product_name' => 'Beras 1kg',
-            'category_id' => $category->category_id,
-            'quantity_in_stock' => 100,
-            'harga_beli' => 9000,
-            'harga_jual' => 100000,
-        ]);
-
-        $attempt = fn () => $this->postJson(route('kasir.prosespembayaran'), [
-            'payment_method' => 'Pembayaran Potong Gaji',
-            'user_id' => $pegawai->user_id,
-            'products' => [
-                ['id' => $product->product_id, 'quantity' => 1, 'price' => 100000],
-            ],
-        ]);
-
-        // Blocked while the existing piutang is still belum_lunas: 450,000 + 100,000 > 500,000.
-        $attempt()->assertStatus(422);
-        $this->assertDatabaseCount('payments', 0);
-
-        $this->actingAs($admin)->put(route('piutang.tandai-lunas', $existing))->assertRedirect();
-
-        // Now excluded from the sum: 0 + 100,000 <= 500,000.
-        $attempt()->assertOk();
-        $this->assertDatabaseCount('payments', 1);
     }
 }

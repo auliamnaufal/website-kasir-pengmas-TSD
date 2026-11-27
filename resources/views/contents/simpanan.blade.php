@@ -47,7 +47,7 @@
                         <select name="user_id" class="form-select" required>
                             <option value="">Pilih anggota</option>
                             @foreach ($anggota as $baris)
-                                <option value="{{ $baris['user']->user_id }}">{{ $baris['user']->employee_id }} — {{ $baris['user']->name }}</option>
+                                <option value="{{ $baris['user']->user_id }}">{{ $baris['user']->nomor_anggota }} — {{ $baris['user']->name }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -75,7 +75,7 @@
                         <tbody>
                             @forelse ($anggota as $baris)
                                 <tr>
-                                    <td>{{ $baris['user']->employee_id }}</td>
+                                    <td>{{ $baris['user']->nomor_anggota }}</td>
                                     <td>{{ $baris['user']->name }}</td>
                                     <td>{{ $baris['user']->jabatan ?? '-' }}</td>
                                     <td>{{ $rp($baris['wajib']) }}</td>

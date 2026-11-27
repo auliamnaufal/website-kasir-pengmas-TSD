@@ -425,8 +425,8 @@
                 </div>
                 @endif
 
-                <input type="email" name="email" placeholder="Email" required>
-                <input type="password" name="password" placeholder="Password" required>
+                <input type="text" name="nomor_anggota" placeholder="Nomor Anggota" value="{{ old('nomor_anggota') }}" required autofocus>
+                <input type="password" name="password" placeholder="Kata Sandi" required>
 
                 <button type="submit">Log in</button>
             </form>

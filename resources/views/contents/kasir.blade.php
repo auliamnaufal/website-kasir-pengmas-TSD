@@ -117,12 +117,12 @@
                 <div class="mt-3 d-flex justify-content-end" id="pegawai-wrapper" style="display: none !important;">
                     <div class="col-lg-4">
                         <div class="form-group mb-1">
-                            <label for="pegawai-select">Pegawai yang dipotong gajinya</label>
+                            <label for="pegawai-select">Anggota yang ditagih (potong gaji)</label>
                             <select id="pegawai-select" class="form-select">
-                                <option value="">-- Pilih pegawai --</option>
-                                @foreach($pegawaiPotongGaji as $p)
-                                    <option value="{{ $p['user_id'] }}" data-nama="{{ $p['nama'] }}" data-sisa="{{ (int) $p['sisa_batas'] }}">
-                                        {{ $p['nama'] }} ({{ $p['employee_id'] ?? '-' }}, {{ $p['jabatan'] }})
+                                <option value="">-- Pilih anggota --</option>
+                                @foreach($anggotaPotongGaji as $p)
+                                    <option value="{{ $p['user_id'] }}" data-nama="{{ $p['nama'] }}">
+                                        {{ $p['nama'] }} ({{ $p['nomor_anggota'] ?? '-' }}{{ $p['bagian'] ? ', '.$p['bagian'] : '' }})
                                     </option>
                                 @endforeach
                             </select>
@@ -277,12 +277,7 @@
             if (!opt || !opt.value) {
                 pegawaiSisa.textContent = periodeLabel;
                 pegawaiSisa.className = 'text-muted';
-                return;
             }
-            const sisa = parseInt(opt.dataset.sisa);
-            const total = parseInt(document.getElementById('total-payment').textContent.replace(/[^0-9]/g, '')) || 0;
-            pegawaiSisa.textContent = `${periodeLabel} · sisa batas potongan Rp ${sisa.toLocaleString('id-ID')}`;
-            pegawaiSisa.className = total > sisa ? 'text-danger fw-bold' : 'text-success';
         }
 
         function setPaymentMethod(method) {
@@ -423,12 +418,6 @@
                         // Clear cashier table
                         clearCashierTable();
                         processPaymentBtn.disabled = true
-
-                        // Kurangi sisa batas pegawai di daftar agar transaksi berikutnya memakai angka terbaru
-                        if (potongGaji && pegawaiOpt) {
-                            pegawaiOpt.dataset.sisa = Math.max(0, parseInt(pegawaiOpt.dataset.sisa) - parseInt(data.receipt.total_amount));
-                            updatePegawaiInfo();
-                        }
                     } else {
                         alert(data.message || 'Terjadi kesalahan saat memproses pembayaran.');
                     }

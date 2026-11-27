@@ -11,7 +11,7 @@
         <div class="d-flex justify-content-between align-items-center">
             <div>
                 <h3 class="text-primary fw-bold mb-0">Pinjaman {{ $pinjaman->nomor() }}</h3>
-                <p class="text-muted mb-0">{{ $pinjaman->user->employee_id }} — {{ $pinjaman->user->name }} {{ $pinjaman->user->jabatan ? "({$pinjaman->user->jabatan})" : '' }}</p>
+                <p class="text-muted mb-0">{{ $pinjaman->user->nomor_anggota }} — {{ $pinjaman->user->name }} {{ $pinjaman->user->jabatan ? "({$pinjaman->user->jabatan})" : '' }}</p>
             </div>
             <div>
                 <a href="{{ route('simpan-pinjam.index') }}" class="btn btn-outline-secondary">Kembali</a>

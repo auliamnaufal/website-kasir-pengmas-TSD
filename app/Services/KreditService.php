@@ -70,7 +70,7 @@ class KreditService
 
     /**
      * Hitung kredit baru tanpa menyimpan apa pun. Dipakai halaman simulasi;
-     * aturan penolakannya sama dengan ajukan() (plafon, lalu kecukupan gaji).
+     * aturan penolakannya sama dengan ajukan() (plafon tahunan).
      *
      * @return array{
      *     jadwal: JadwalAngsuran,
@@ -102,8 +102,6 @@ class KreditService
         $alasan = null;
         if ($pokok > $sisa) {
             $alasan = $this->plafon->alasanMelebihiPlafon($sisa);
-        } elseif ($metodeBayar === 'potong_gaji') {
-            $alasan = $this->cekKecukupanGaji($anggota, $jadwal);
         }
 
         return [
@@ -118,10 +116,9 @@ class KreditService
 
     /**
      * Simpan pengajuan kredit. Otomatis ditolak (status `ditolak`, tanpa
-     * jadwal) bila melewati plafon tahunan atau, untuk potong gaji, melewati
-     * batas potongan gaji. Bila disetujui: jadwal angsuran disimpan dan untuk
-     * potong gaji setiap angsuran dicatat sebagai piutang di periode jatuh
-     * temponya.
+     * jadwal) bila melewati plafon tahunan. Bila disetujui: jadwal angsuran
+     * disimpan dan untuk potong gaji setiap angsuran dicatat sebagai piutang
+     * di periode jatuh temponya.
      *
      * @throws InvalidArgumentException
      */
@@ -156,13 +153,6 @@ class KreditService
 
             $jadwal = $this->jadwalKredit($kredit);
 
-            if ($metodeBayar === 'potong_gaji' && ($alasan = $this->cekKecukupanGaji($anggota, $jadwal))) {
-                // Ditolak sesudah lolos plafon: statusnya jadi `ditolak`, sehingga tidak memakai plafon.
-                $kredit->update(['status' => 'ditolak', 'alasan_penolakan' => $alasan, 'tanggal_mulai' => null]);
-
-                return $kredit;
-            }
-
             foreach ($jadwal->baris as $baris) {
                 $angsuran = $kredit->angsuran()->create([
                     'bulan_ke' => $baris->bulanKe,
@@ -181,6 +171,7 @@ class KreditService
                         'amount' => $baris->total,
                         'status' => 'belum_lunas',
                         'period' => Piutang::periodFor($baris->jatuhTempo),
+                        'created_by' => $oleh?->user_id,
                     ]);
                 }
             }
@@ -345,40 +336,5 @@ class KreditService
         if (! in_array($metodeBayar, ['potong_gaji', 'bayar_sendiri'], true)) {
             throw new InvalidArgumentException("Metode bayar tidak dikenal: {$metodeBayar}.");
         }
-    }
-
-    /**
-     * Potong gaji hanya boleh bila setiap angsuran, ditambah piutang lain di
-     * periode jatuh temponya, masih di bawah batas max_potongan_persen x gaji.
-     * Gaji/jabatan yang belum dikonfigurasi ditolak (fail closed, sama dengan
-     * Piutang::wouldExceedLimit di kasir dan PinjamanService P2).
-     */
-    private function cekKecukupanGaji(User $anggota, JadwalAngsuran $jadwal): ?string
-    {
-        $config = $anggota->jabatanConfig;
-        if ($anggota->gaji === null || $config === null) {
-            return 'Gaji atau jabatan anggota belum dikonfigurasi, tidak bisa potong gaji.';
-        }
-
-        $batas = (float) $anggota->gaji * (float) $config->max_potongan_persen / 100;
-
-        $perPeriode = [];
-        foreach ($jadwal->baris as $baris) {
-            $periode = Piutang::periodFor($baris->jatuhTempo);
-            $perPeriode[$periode] = ($perPeriode[$periode] ?? 0) + $baris->total;
-        }
-
-        foreach ($perPeriode as $periode => $angsuran) {
-            $piutangLain = (float) Piutang::where('user_id', $anggota->user_id)
-                ->where('status', 'belum_lunas')
-                ->where('period', $periode)
-                ->sum('amount');
-
-            if ($piutangLain + $angsuran > $batas) {
-                return "Potongan gaji periode {$periode} melebihi batas Rp".number_format($batas, 0, ',', '.').'.';
-            }
-        }
-
-        return null;
     }
 }

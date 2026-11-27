@@ -2,115 +2,155 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use App\Models\User;
+use App\Models\Bagian;
 use App\Models\JabatanConfig;
-use Illuminate\Support\Facades\Gate;
+use App\Models\User;
+use App\Services\AuditLogger;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class KaryawanController extends Controller
 {
-    // Menampilkan daftar karyawan
     public function index()
     {
-        // Mengambil semua data karyawan dengan role 'karyawan'
-        $karyawans = User::where('role', 'karyawan')->get();
+        $karyawans = User::with(['bagian', 'creator'])->orderBy('name')->get();
         $jabatanConfigs = JabatanConfig::orderBy('level')->get();
+        $bagians = Bagian::where('is_active', true)->orderBy('nama')->get();
 
-        // Mengirim data ke view
-        return view('contents.pegawai', compact('karyawans', 'jabatanConfigs'));
+        return view('contents.pegawai', compact('karyawans', 'jabatanConfigs', 'bagians'));
     }
 
-    // Menampilkan halaman form untuk membuat karyawan baru
     public function create()
     {
         $jabatanConfigs = JabatanConfig::orderBy('level')->get();
+        $bagians = Bagian::where('is_active', true)->orderBy('nama')->get();
 
-        return view('contents.create', compact('jabatanConfigs'));
+        return view('contents.create', compact('jabatanConfigs', 'bagians'));
     }
 
-    // Menyimpan data karyawan baru
-    public function store(Request $request)
+    public function store(Request $request, AuditLogger $audit)
     {
-        $validatedData = $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => [
-                'required',
-                'email',
-                'unique:users',
-                'regex:/^[a-zA-Z0-9._%+-]+@gmail\.com$/', // Hanya izinkan email dengan domain @gmail.com
-            ],
-            'password' => 'required|min:8|confirmed',
-            'nik' => 'required|string|max:32|unique:users,nik',
-            'jabatan' => 'required|string|exists:jabatan_configs,jabatan',
-            'gaji' => 'required|numeric|min:0',
-        ], [
-            'email.regex' => 'Email harus menggunakan domain @gmail.com',
-            'jabatan.exists' => 'Jabatan tidak terdaftar di konfigurasi jabatan.',
-        ]);
-
-        // Membuat akun karyawan baru (employee_id digenerate otomatis oleh model)
-        User::create([
-            'name' => $validatedData['name'],
-            'email' => $validatedData['email'],
-            'password' => bcrypt($validatedData['password']),
-            'role' => 'karyawan',
-            'nik' => $validatedData['nik'],
-            'jabatan' => $validatedData['jabatan'],
-            'gaji' => $validatedData['gaji'],
-        ]);
-
-        // Redirect ke halaman index dengan pesan sukses
-        return redirect()->route('karyawan.index')->with('success', 'Akun karyawan berhasil dibuat.');
-    }
-
-    // Mengubah data lengkap karyawan (admin saja, dari halaman Kelola Pegawai)
-    public function update(Request $request, User $karyawan)
-    {
-        $validatedData = $request->validate([
-            'name' => 'required|string|max:255',
-            'email' => [
-                'required',
-                'email',
-                'unique:users,email,' . $karyawan->user_id . ',user_id',
-                'regex:/^[a-zA-Z0-9._%+-]+@gmail\.com$/',
-            ],
-            'nik' => 'required|string|max:32|unique:users,nik,' . $karyawan->user_id . ',user_id',
-            'jabatan' => 'required|string|exists:jabatan_configs,jabatan',
-            'gaji' => 'required|numeric|min:0',
-        ], [
-            'email.regex' => 'Email harus menggunakan domain @gmail.com',
-            'jabatan.exists' => 'Jabatan tidak terdaftar di konfigurasi jabatan.',
-        ]);
-
-        $karyawan->update($validatedData);
-
-        return redirect()->route('karyawan.index')->with('success', 'Data karyawan berhasil diperbarui.');
-    }
-
-    // Mengubah gaji/jabatan pegawai lain (admin, atau jabatan level lebih tinggi dari target)
-    public function updateGajiJabatan(Request $request, User $karyawan)
-    {
-        Gate::authorize('updateSalary', $karyawan);
-
         $validated = $request->validate([
-            'gaji' => 'sometimes|numeric|min:0',
-            'jabatan' => 'sometimes|string|exists:jabatan_configs,jabatan',
+            'nomor_anggota' => 'required|string|max:64|unique:users,nomor_anggota',
+            'name' => 'required|string|max:255',
+            'email' => 'nullable|email|max:255|unique:users,email',
+            'phone' => 'nullable|string|max:32',
+            'role' => ['nullable', Rule::in(User::ROLES)],
+            'jabatan' => 'nullable|string|exists:jabatan_configs,jabatan',
+            'bagian_id' => 'nullable|exists:bagian,id',
+            'nik' => 'nullable|string|max:32|unique:users,nik',
+            'password' => 'required|string|min:8|confirmed',
+            'is_active' => 'nullable|boolean',
+        ], [
+            'jabatan.exists' => 'Jabatan tidak terdaftar di konfigurasi jabatan.',
         ]);
 
-        $karyawan->update($validated);
+        $user = User::create([
+            'nomor_anggota' => $validated['nomor_anggota'],
+            'name' => $validated['name'],
+            'email' => $validated['email'] ?? null,
+            'phone' => $validated['phone'] ?? null,
+            'role' => $validated['role'] ?? 'anggota',
+            'jabatan' => $validated['jabatan'] ?? null,
+            'bagian_id' => $validated['bagian_id'] ?? null,
+            'nik' => $validated['nik'] ?? null,
+            'password' => Hash::make($validated['password']),
+            'is_active' => $request->boolean('is_active', true),
+            'must_change_password' => true,
+            'created_by' => $request->user()->user_id,
+        ]);
 
-        return redirect()->back()->with('success', 'Data karyawan berhasil diperbarui.');
+        $audit->record('anggota.dibuat', 'users', $user->user_id, null, $this->auditPayload($user, $audit));
+
+        return redirect()->route('karyawan.index')->with('success', 'Akun berhasil dibuat.');
     }
 
-    // Menghapus data karyawan
-    public function destroy($email)
+    public function update(Request $request, User $karyawan, AuditLogger $audit)
     {
-        // Mencari karyawan berdasarkan ID
-        $karyawan = User::where('email', $email)->firstOrFail();
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'nullable|email|max:255|unique:users,email,'.$karyawan->user_id.',user_id',
+            'phone' => 'nullable|string|max:32',
+            'role' => ['required', Rule::in(User::ROLES)],
+            'jabatan' => 'nullable|string|exists:jabatan_configs,jabatan',
+            'bagian_id' => 'nullable|exists:bagian,id',
+            'nik' => 'nullable|string|max:32|unique:users,nik,'.$karyawan->user_id.',user_id',
+            'is_active' => 'nullable|boolean',
+        ], [
+            'jabatan.exists' => 'Jabatan tidak terdaftar di konfigurasi jabatan.',
+        ]);
 
-        // Menghapus karyawan
-        $karyawan->delete();
+        $before = $this->auditPayload($karyawan, $audit);
 
-        return redirect()->route('karyawan.index')->with('success', 'Karyawan berhasil dihapus.');
+        if ($karyawan->user_id === $request->user()->user_id) {
+            if ($validated['role'] !== 'admin' || ! $request->boolean('is_active')) {
+                throw ValidationException::withMessages([
+                    'role' => 'Anda tidak dapat menurunkan peran atau menonaktifkan akun sendiri.',
+                ]);
+            }
+        }
+
+        $karyawan->update([
+            'name' => $validated['name'],
+            'email' => $validated['email'] ?? null,
+            'phone' => $validated['phone'] ?? null,
+            'role' => $validated['role'],
+            'jabatan' => $validated['jabatan'] ?? null,
+            'bagian_id' => $validated['bagian_id'] ?? null,
+            'nik' => $validated['nik'] ?? null,
+            'is_active' => $request->boolean('is_active'),
+        ]);
+
+        $audit->record('anggota.diubah', 'users', $karyawan->user_id, $before, $this->auditPayload($karyawan, $audit));
+
+        return redirect()->route('karyawan.index')->with('success', 'Data akun berhasil diperbarui.');
+    }
+
+    /** Nonaktifkan akun; riwayat tagihan tetap utuh (ADR-0005). */
+    public function nonaktifkan(Request $request, User $karyawan, AuditLogger $audit)
+    {
+        if ($karyawan->user_id === $request->user()->user_id) {
+            throw ValidationException::withMessages([
+                'is_active' => 'Anda tidak dapat menonaktifkan akun sendiri.',
+            ]);
+        }
+
+        $before = $this->auditPayload($karyawan, $audit);
+        $karyawan->update(['is_active' => false]);
+
+        $audit->record('anggota.dinonaktifkan', 'users', $karyawan->user_id, $before, $this->auditPayload($karyawan, $audit));
+
+        return redirect()->route('karyawan.index')->with('success', 'Akun berhasil dinonaktifkan.');
+    }
+
+    /** Reset ke kata sandi sementara baru; ditampilkan sekali, tidak pernah disimpan mentah. */
+    public function resetPassword(User $karyawan, AuditLogger $audit)
+    {
+        $temporary = Str::password(12);
+
+        $karyawan->update([
+            'password' => Hash::make($temporary),
+            'must_change_password' => true,
+        ]);
+
+        $audit->record('kata_sandi.direset', 'users', $karyawan->user_id, null, [
+            'must_change_password' => true,
+        ]);
+
+        return redirect()->route('karyawan.index')
+            ->with('success', "Kata sandi sementara untuk {$karyawan->name}: {$temporary}")
+            ->with('temporary_password', $temporary);
+    }
+
+    /** @return array<string, mixed> */
+    private function auditPayload(User $user, AuditLogger $audit): array
+    {
+        return $audit->redact($user->only([
+            'nomor_anggota', 'name', 'email', 'phone', 'role', 'nik',
+            'jabatan', 'bagian_id', 'is_active', 'must_change_password',
+        ]));
     }
 }

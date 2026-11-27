@@ -32,10 +32,12 @@ class SimpananTest extends TestCase
     private function user(array $overrides = []): User
     {
         return User::create(array_merge([
+            'nomor_anggota' => 'ANG'.uniqid(),
             'name' => 'Anggota',
             'email' => 'anggota'.uniqid().'@example.com',
             'password' => bcrypt('password'),
-            'role' => 'karyawan',
+            'role' => 'anggota',
+            'must_change_password' => false,
         ], $overrides));
     }
 
@@ -87,11 +89,11 @@ class SimpananTest extends TestCase
         $this->actingAs($admin)->get(route('simpanan.index'))->assertOk()->assertSee('Siti Aminah')->assertSee('Rp175.000');
     }
 
-    public function test_non_admin_tidak_bisa_mencatat_simpanan(): void
+    public function test_anggota_tidak_bisa_mencatat_simpanan(): void
     {
-        $karyawan = $this->user(['jabatan' => 'Staff']);
+        $anggota = $this->user(['jabatan' => 'Staff']);
 
-        $this->actingAs($karyawan)->post(route('simpanan.sukarela'), ['user_id' => $karyawan->user_id, 'jumlah' => 75000])->assertRedirect();
+        $this->actingAs($anggota)->post(route('simpanan.sukarela'), ['user_id' => $anggota->user_id, 'jumlah' => 75000])->assertForbidden();
 
         $this->assertDatabaseCount('simpanan', 0);
     }

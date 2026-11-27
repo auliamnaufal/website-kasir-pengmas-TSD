@@ -1,0 +1,24 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\HasCreator;
+use Illuminate\Database\Eloquent\Model;
+
+class Bagian extends Model
+{
+    use HasCreator;
+
+    protected $table = 'bagian';
+
+    protected $fillable = ['nama', 'is_active', 'created_by'];
+
+    protected $casts = [
+        'is_active' => 'boolean',
+    ];
+
+    public function anggota()
+    {
+        return $this->hasMany(User::class, 'bagian_id');
+    }
+}

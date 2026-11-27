@@ -15,10 +15,12 @@ class ProductKodePerkiraanTest extends TestCase
     private function actingUser(): User
     {
         return User::create([
+            'nomor_anggota' => 'ADM'.uniqid(),
             'name' => 'Admin Test',
             'email' => 'admin-'.uniqid().'@example.com',
             'password' => bcrypt('password'),
             'role' => 'admin',
+            'must_change_password' => false,
         ]);
     }
 

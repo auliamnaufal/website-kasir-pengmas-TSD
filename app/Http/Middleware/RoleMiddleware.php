@@ -9,29 +9,19 @@ use Illuminate\Support\Facades\Auth;
 class RoleMiddleware
 {
     /**
-     * Handle an incoming request.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  \Closure  $next
-     * @param  string  $role
-     * @return mixed
+     * Allow the request only when the authenticated user has one of the given
+     * roles (e.g. `role:admin,kasir`). Ownership rules live in policies, not here.
      */
-    public function handle(Request $request, Closure $next, string $role)
+    public function handle(Request $request, Closure $next, string ...$roles)
     {
         $user = Auth::user();
 
-        // Check if the user is authenticated
-        if (!$user) {
+        if (! $user) {
             return redirect()->route('login');
         }
 
-        // Check user role
-        if ($role === 'admin' && $user->role !== 'admin') {
-            return back()->withErrors(['access' => 'Access denied. Admins only.']);
-        }
-
-        if ($role === 'karyawan' && $user->role !== 'karyawan') {
-            return back()->withErrors(['access' => 'Access denied. Employees only.']);
+        if (! in_array($user->role, $roles, true)) {
+            abort(403, 'Anda tidak memiliki akses ke halaman ini.');
         }
 
         return $next($request);

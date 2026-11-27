@@ -21,7 +21,7 @@ class SimpananController extends Controller
             ->get()
             ->groupBy('user_id');
 
-        $anggota = User::where('role', 'karyawan')->orWhereNotNull('jabatan')->orderBy('name')->get()
+        $anggota = User::aktif()->orderBy('name')->get()
             ->map(function (User $user) use ($saldo) {
                 $baris = $saldo->get($user->user_id, collect());
                 $wajib = (float) ($baris->firstWhere('jenis', 'wajib')->total ?? 0);

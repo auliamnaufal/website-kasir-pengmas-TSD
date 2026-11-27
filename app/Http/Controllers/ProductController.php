@@ -4,8 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Product;
 use App\Models\Category;
+use App\Services\AuditLogger;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\File;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 class ProductController extends Controller
@@ -16,8 +16,11 @@ class ProductController extends Controller
     $searchTerm = $request->get('searchTerm');
 
     // Ensure that the search term is treated as a string for product_id comparison
-    $products = Product::where('product_name', 'LIKE', '%' . $searchTerm . '%')
-        ->orWhereRaw("CAST(product_id AS CHAR) LIKE ?", ['%' . $searchTerm . '%'])
+    $products = Product::where('is_active', true)
+        ->where(function ($query) use ($searchTerm) {
+            $query->where('product_name', 'LIKE', '%' . $searchTerm . '%')
+                ->orWhereRaw("CAST(product_id AS CHAR) LIKE ?", ['%' . $searchTerm . '%']);
+        })
         ->get();
 
     // Return the search result as JSON
@@ -47,7 +50,7 @@ class ProductController extends Controller
     }
 
     // Fungsi untuk menyimpan produk baru
-    public function store(Request $request)
+    public function store(Request $request, AuditLogger $audit)
     {
         // Validasi data input
         $request->validate([
@@ -76,14 +79,21 @@ class ProductController extends Controller
             $data['gambar'] = 'products/' . $imageName;  // Store the path in the database
         }
     
-        Product::create($data);
+        $data['created_by'] = $request->user()->user_id;
+        $data['is_active'] = true;
+        $product = Product::create($data);
+
+        $audit->record('produk.dibuat', 'products', $product->product_id, null, $product->only([
+            'product_id', 'product_name', 'category_id', 'quantity_in_stock',
+            'harga_beli', 'harga_jual', 'deskripsi', 'kode_perkiraan',
+        ]));
 
         return redirect()->route('products.index')->with('success', 'Produk berhasil ditambahkan.');
     }
     
 
     // Fungsi untuk mengedit produk
-    public function update(Request $request, $id)
+    public function update(Request $request, $id, AuditLogger $audit)
     {
         // Validasi input
         $request->validate([
@@ -125,30 +135,33 @@ class ProductController extends Controller
             $data['gambar'] = $product->gambar;
         }
     
+        $before = $product->only(['product_name', 'category_id', 'quantity_in_stock', 'harga_beli', 'harga_jual', 'deskripsi', 'kode_perkiraan']);
+
         // Update produk
         $product->update($data);
-    
+
+        $audit->record('produk.diubah', 'products', $product->product_id, $before, $product->only([
+            'product_name', 'category_id', 'quantity_in_stock', 'harga_beli', 'harga_jual', 'deskripsi', 'kode_perkiraan',
+        ]));
+
         // Redirect ke halaman produk dengan pesan sukses
         return redirect()->route('products.index')->with('success', 'Produk berhasil diperbarui.');
     }
     
 
-    public function destroy($id)
+    public function nonaktifkan($id, AuditLogger $audit)
     {
-        // Hapus produk berdasarkan product_id
-        $product = Product::where('product_id', $id)->firstOrFail(); // Cek apakah produk ada
-    
-        // Hapus gambar dari direktori lokal jika ada
-        $pathimg = public_path($product->gambar); // Dapatkan path gambar
-    
-        if (File::exists($pathimg)) {
-            File::delete($pathimg); // Hapus gambar dari direktori lokal
-        }
-    
-        $product->delete(); // Hapus produk
-    
-        // Redirect ke halaman produk dengan pesan sukses
-        return redirect()->route('products.index')->with('success', 'Produk berhasil dihapus.');
+        $product = Product::where('product_id', $id)->firstOrFail();
+        $before = $product->only(['product_name', 'is_active']);
+
+        $product->update(['is_active' => false]);
+
+        $audit->record('produk.dinonaktifkan', 'products', $product->product_id, $before, [
+            'product_name' => $product->product_name,
+            'is_active' => false,
+        ]);
+
+        return redirect()->route('products.index')->with('success', 'Produk berhasil dinonaktifkan.');
     }
     
     // ProductController.php
