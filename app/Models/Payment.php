@@ -20,6 +20,11 @@ class Payment extends Model
         'created_by',
     ];
 
+    protected $casts = [
+        'payment_date' => 'datetime',
+        'payment_amount' => 'float',
+    ];
+
     // A payment belongs to an order
     public function order()
     {

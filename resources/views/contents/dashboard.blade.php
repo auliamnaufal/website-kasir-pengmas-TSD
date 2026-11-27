@@ -62,6 +62,10 @@
             <a href="{{ route('admin.monthlyreport') }}" class="btn btn-primary">
                 <i class="mdi mdi-file-chart"></i> Laporan Bulanan
             </a>
+            <a href="{{ route('admin.dashboard.export', ['tanggal' => now()->toDateString()]) }}" class="btn btn-outline-primary">
+                <i class="mdi mdi-download"></i> Export Harian
+            </a>
+            <button type="button" class="btn btn-outline-secondary" onclick="window.print()">Cetak</button>
         </div>
     </div>
     <div class="row">

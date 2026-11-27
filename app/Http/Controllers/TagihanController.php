@@ -10,6 +10,7 @@ use App\Services\TagihanService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
@@ -85,6 +86,14 @@ class TagihanController extends Controller
                 $group['status'] === 'lunas' ? 'Lunas' : 'Belum lunas',
                 $group['settled_at'] ? Carbon::parse($group['settled_at'])->format('Y-m-d H:i') : '-',
             ], null, 'A'.$row);
+
+            // Owner/number/status are user-controlled strings: store them as
+            // text so Excel cannot evaluate them as formulas.
+            foreach (['A', 'B', 'C', 'D', 'G', 'H'] as $column) {
+                $cell = $sheet->getCell($column.$row);
+                $cell->setValueExplicit((string) $cell->getValue(), DataType::TYPE_STRING);
+            }
+
             $row++;
         }
 

@@ -4,15 +4,19 @@ use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BagianController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\ImportController;
 use App\Http\Controllers\JabatanConfigController;
 use App\Http\Controllers\KaryawanController;
 use App\Http\Controllers\KasirController;
 use App\Http\Controllers\KreditController;
 use App\Http\Controllers\PasswordController;
+use App\Http\Controllers\PersediaanController;
 use App\Http\Controllers\PiutangController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ReturnController;
 use App\Http\Controllers\SimpananController;
 use App\Http\Controllers\SimpanPinjamController;
+use App\Http\Controllers\StockOpnameController;
 use App\Http\Controllers\TagihanController;
 use App\Models\Bagian;
 use Illuminate\Support\Facades\Route;
@@ -64,7 +68,8 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
             Route::patch('/produk/{id}/nonaktifkan', [ProductController::class, 'nonaktifkan'])->name('products.nonaktifkan');
             Route::post('/produk/category', [ProductController::class, 'storeCategory'])->name('products.category.store');
             Route::get('/produk/search', [ProductController::class, 'search'])->name('products.search');
-            Route::post('/produk/{id}/update-stock', [ProductController::class, 'updateStock'])->name('products.updateStock');
+            Route::post('/produk/{id}/terima-stok', [ProductController::class, 'terimaStok'])->name('products.terimaStok');
+            Route::post('/produk/{id}/hapus-stok', [ProductController::class, 'hapusStok'])->name('products.hapusStok');
             Route::post('/produk/print-barcode', [ProductController::class, 'printBarcode'])->name('products.printBarcode');
             Route::delete('/produk/category/{category_id}', [ProductController::class, 'destroyCategory'])->name('products.category.destroy');
         });
@@ -75,10 +80,28 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
     Route::middleware(['role:admin,kasir'])->prefix('admin')->group(function () {
         Route::get('/', [DashboardController::class, 'index'])->name('admin.dashboard');
         Route::get('/laporan-bulanan', [DashboardController::class, 'monthlyReport'])->name('admin.monthlyreport');
+        Route::get('/laporan-harian/export', [DashboardController::class, 'exportHarian'])->name('admin.dashboard.export');
+        Route::get('/laporan-bulanan/export', [DashboardController::class, 'exportBulanan'])->name('admin.monthlyreport.export');
         Route::get('/produk-terlaris', [DashboardController::class, 'getProdukTerlaris'])->name('dashboard.produkTerlaris');
         Route::put('/piutang/{piutang}/tandai-lunas', [PiutangController::class, 'tandaiLunas'])->name('piutang.tandai-lunas');
 
         Route::get('/karyawan', [KaryawanController::class, 'index'])->name('karyawan.index');
+
+        // Persediaan: penerimaan/penghapusan ada di halaman produk, retur,
+        // opname, dan rekap di sini (spec §7).
+        Route::get('/retur', [ReturnController::class, 'index'])->name('retur.index');
+        Route::post('/retur/anggota', [ReturnController::class, 'storeAnggota'])->name('retur.anggota');
+        Route::post('/retur/supplier', [ReturnController::class, 'storeSupplier'])->name('retur.supplier');
+
+        Route::get('/opname', [StockOpnameController::class, 'index'])->name('opname.index');
+        Route::post('/opname', [StockOpnameController::class, 'store'])->name('opname.store');
+        Route::get('/opname/{opname}', [StockOpnameController::class, 'show'])->whereNumber('opname')->name('opname.show');
+        Route::post('/opname/{opname}/hitung', [StockOpnameController::class, 'save'])->whereNumber('opname')->name('opname.hitung');
+
+        Route::get('/persediaan', [PersediaanController::class, 'harian'])->name('persediaan.harian');
+        Route::get('/persediaan/harian/export', [PersediaanController::class, 'harianExport'])->name('persediaan.harian.export');
+        Route::get('/persediaan/rekap', [PersediaanController::class, 'rekap'])->name('persediaan.rekap');
+        Route::get('/persediaan/export', [PersediaanController::class, 'export'])->name('persediaan.export');
 
         // Tagihan: laporan per pemilik+periode, detail, dan pelunasan (spec §6.4–6.5).
         Route::get('/tagihan', [TagihanController::class, 'index'])->name('tagihan.index');
@@ -125,6 +148,15 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
 
         Route::get('/audit', [AuditLogController::class, 'index'])->name('audit.index');
 
+        Route::get('/import', [ImportController::class, 'index'])->name('import.index');
+        Route::get('/import/template/{type}', [ImportController::class, 'template'])->name('import.template');
+        Route::post('/import/karyawan', [ImportController::class, 'employees'])->name('import.karyawan');
+        Route::post('/import/produk', [ImportController::class, 'products'])->name('import.produk');
+        Route::get('/import/errors/{batch}', [ImportController::class, 'errors'])->whereNumber('batch')->name('import.errors');
+        Route::get('/import/passwords', [ImportController::class, 'passwords'])->name('import.passwords');
+
         Route::post('/tagihan/penyesuaian', [TagihanController::class, 'penyesuaian'])->name('tagihan.penyesuaian');
+        Route::post('/retur/{return}/batalkan', [ReturnController::class, 'cancel'])->whereNumber('return')->name('retur.batalkan');
+        Route::post('/opname/{opname}/setujui', [StockOpnameController::class, 'approve'])->whereNumber('opname')->name('opname.setujui');
     });
 });

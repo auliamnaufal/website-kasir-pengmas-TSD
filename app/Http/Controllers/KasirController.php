@@ -5,12 +5,14 @@ namespace App\Http\Controllers;
 use App\Models\Bagian;
 use App\Models\Order;
 use App\Models\OrderDetail;
+use App\Models\OrderDetailBatch;
 use App\Models\Payment;
 use App\Models\Piutang;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\KasService;
+use App\Services\StockService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -35,7 +37,7 @@ class KasirController extends Controller
         return response()->json($products);
     }
 
-    public function prosesPembayaran(Request $request, AuditLogger $audit, KasService $kas)
+    public function prosesPembayaran(Request $request, AuditLogger $audit, KasService $kas, StockService $stock)
     {
         $data = $request->validate([
             'payment_method' => 'required|string|in:Pembayaran Tunai,Pembayaran QRIS,Pembayaran Potong Gaji',
@@ -69,7 +71,7 @@ class KasirController extends Controller
         $ownerId = $ownerType === 'anggota' ? (int) $data['user_id'] : ($ownerType === 'bagian' ? (int) $data['bagian_id'] : null);
         $dimintaOleh = $ownerType === 'bagian' ? $data['diminta_oleh'] : null;
 
-        $result = DB::transaction(function () use ($data, $paymentMethod, $ownerType, $ownerId, $dimintaOleh, $audit, $kas) {
+        $result = DB::transaction(function () use ($data, $paymentMethod, $ownerType, $ownerId, $dimintaOleh, $audit, $kas, $stock) {
             $ids = collect($data['products'])->pluck('id')->all();
             $products = Product::whereIn('product_id', $ids)
                 ->lockForUpdate()
@@ -97,6 +99,13 @@ class KasirController extends Controller
                 }
 
                 $price = (float) $product->harga_jual;
+
+                if ($price < 0) {
+                    throw ValidationException::withMessages([
+                        'products' => 'Harga jual produk tidak valid: '.$product->product_name,
+                    ]);
+                }
+
                 $totalAmount += $quantity * $price;
 
                 $lines[] = [
@@ -104,6 +113,12 @@ class KasirController extends Controller
                     'quantity' => $quantity,
                     'unit_price' => $price,
                 ];
+            }
+
+            if ($totalAmount <= 0) {
+                throw ValidationException::withMessages([
+                    'products' => 'Total pembayaran harus lebih dari nol.',
+                ]);
             }
 
             $order = Order::create([
@@ -118,14 +133,30 @@ class KasirController extends Controller
             foreach ($lines as $line) {
                 $product = $line['product'];
 
-                $product->decrement('quantity_in_stock', $line['quantity']);
-
-                OrderDetail::create([
+                $detail = OrderDetail::create([
                     'order_id' => $order->order_id,
                     'product_id' => $product->product_id,
                     'quantity' => $line['quantity'],
                     'unit_price' => $line['unit_price'],
                 ]);
+
+                // FEFO allocation + frozen HPP (spec §7.2). Throws (and rolls the
+                // whole sale back) when batch stock is insufficient.
+                $allocations = $stock->consume($product, $line['quantity'], 'order_details', $detail->order_detail_id);
+
+                $unitCost = 0.0;
+                foreach ($allocations as $allocation) {
+                    $unitCost += $allocation['qty'] * $allocation['unit_cost'];
+
+                    OrderDetailBatch::create([
+                        'order_detail_id' => $detail->order_detail_id,
+                        'batch_id' => $allocation['batch_id'],
+                        'qty' => $allocation['qty'],
+                        'unit_cost' => $allocation['unit_cost'],
+                    ]);
+                }
+
+                $detail->update(['unit_cost' => round($unitCost / $line['quantity'], 2)]);
 
                 $orderDetails[] = [
                     'product_name' => $product->product_name,

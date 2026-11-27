@@ -122,6 +122,16 @@ class TagihanService
         float $amount,
         string $keterangan,
     ): Piutang {
+        $settled = TagihanPelunasan::where('period', $period)
+            ->when($ownerType === 'anggota', fn ($q) => $q->where('user_id', $ownerId), fn ($q) => $q->where('bagian_id', $ownerId))
+            ->exists();
+
+        if ($settled) {
+            throw ValidationException::withMessages([
+                'period' => 'Periode ini sudah dilunasi; pilih periode yang belum dilunasi untuk penyesuaian.',
+            ]);
+        }
+
         $row = Piutang::create([
             'user_id' => $ownerType === 'anggota' ? $ownerId : null,
             'bagian_id' => $ownerType === 'bagian' ? $ownerId : null,

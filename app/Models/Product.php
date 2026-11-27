@@ -24,11 +24,14 @@ class Product extends Model
         'deskripsi',
         'kode_perkiraan',
         'is_active',
+        'has_expiry',
+        'expiry_warning_days',
         'created_by',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
+        'has_expiry' => 'boolean',
     ];
 
     // Event saat produk sedang dibuat
@@ -38,6 +41,44 @@ class Product extends Model
 
         static::creating(function ($product) {
             $product->product_id = self::generateProductId();
+        });
+
+        // A new product with opening stock starts with a saldo-awal batch so
+        // every later stock change has a batch to move (spec §7.2).
+        static::created(function (Product $product) {
+            if ((int) $product->quantity_in_stock <= 0 || $product->batches()->exists()) {
+                return;
+            }
+
+            $receivedAt = now();
+            $receipt = StockReceipt::create([
+                'received_at' => $receivedAt,
+                'note' => 'Saldo awal produk baru',
+                'created_by' => auth()->id(),
+            ]);
+
+            $batch = ProductBatch::create([
+                'product_id' => $product->product_id,
+                'stock_receipt_id' => $receipt->id,
+                'expiry_date' => null,
+                'qty_received' => $product->quantity_in_stock,
+                'qty_remaining' => $product->quantity_in_stock,
+                'unit_cost' => $product->harga_beli,
+                'received_at' => $receivedAt,
+            ]);
+
+            StockMovement::create([
+                'product_id' => $product->product_id,
+                'batch_id' => $batch->id,
+                'type' => 'masuk',
+                'qty' => $product->quantity_in_stock,
+                'unit_cost' => $product->harga_beli,
+                'reason' => 'Saldo awal',
+                'reference_type' => 'stock_receipt',
+                'reference_id' => $receipt->id,
+                'occurred_at' => $receivedAt,
+                'created_by' => auth()->id(),
+            ]);
         });
     }
 
@@ -71,6 +112,16 @@ class Product extends Model
     public function orderDetails()
     {
         return $this->hasMany(OrderDetail::class, 'product_id', 'product_id');
+    }
+
+    public function batches()
+    {
+        return $this->hasMany(ProductBatch::class, 'product_id', 'product_id');
+    }
+
+    public function stockMovements()
+    {
+        return $this->hasMany(StockMovement::class, 'product_id', 'product_id');
     }
 
     // Fungsi untuk generate barcode dalam base64

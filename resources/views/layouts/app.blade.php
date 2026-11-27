@@ -140,6 +140,24 @@
                         </a>
                     </li>
                     <li class="nav-item">
+                        <a class="nav-link" href="{{ route('persediaan.harian') }}">
+                            <i class="icon-columns menu-icon mdi mdi-package-variant"></i>
+                            <span class="menu-title">Persediaan</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ route('opname.index') }}">
+                            <i class="icon-columns menu-icon mdi mdi-clipboard-check"></i>
+                            <span class="menu-title">Opname</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ route('retur.index') }}">
+                            <i class="icon-columns menu-icon mdi mdi-keyboard-return"></i>
+                            <span class="menu-title">Retur</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
                         <a class="nav-link" href="{{ route('simpan-pinjam.index') }}">
                             <i class="icon-columns menu-icon mdi mdi-bank"></i>
                             <span class="menu-title">Simpan Pinjam</span>
@@ -176,6 +194,12 @@
                         <a class="nav-link" href="{{ route('audit.index') }}">
                             <i class="icon-columns menu-icon mdi mdi-clipboard-text"></i>
                             <span class="menu-title">Audit Log</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ route('import.index') }}">
+                            <i class="icon-columns menu-icon mdi mdi-upload"></i>
+                            <span class="menu-title">Import</span>
                         </a>
                     </li>
                     @endif

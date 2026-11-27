@@ -240,6 +240,12 @@
 
 <!-- JavaScript -->
 <script>
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, function (char) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char];
+        });
+    }
+
     document.addEventListener('DOMContentLoaded', function() {
         // Fungsi untuk memperbarui total pembayaran
         function updateTotal() {
@@ -442,7 +448,7 @@
                             let row = `
                                 <tr>
                                     <td>
-                                        <div><strong>${item.product_name}</strong></div>
+                                        <div><strong>${escapeHtml(item.product_name)}</strong></div>
                                         <div>${item.quantity} x Rp ${parseInt(item.unit_price).toLocaleString('id-ID')}</div>
                                     </td>
                                     <td>Rp ${parseInt(item.total_price).toLocaleString('id-ID')}</td>
@@ -486,10 +492,10 @@
                                     let resultItem = `
                                         <div class="dropdown-item product-result mb-2" 
                                             data-id="${product.product_id}" 
-                                            data-name="${product.product_name}" 
+                                            data-name="${escapeHtml(product.product_name)}" 
                                             data-price="${product.harga_jual}" 
                                             data-quantity="${product.quantity_in_stock}">
-                                            <p class="mb-0"><strong>${product.product_name}</strong></p>
+                                            <p class="mb-0"><strong>${escapeHtml(product.product_name)}</strong></p>
                                             <p class="mb-0">ID: ${product.product_id}</p>
                                             <p class="mb-0">Harga: Rp ${product.harga_jual}</p>
                                             <p class="mb-0">Stok: ${product.quantity_in_stock}</p>
@@ -551,7 +557,7 @@
         // Function to add the product to the table
         function addProductToTable(product) {
             let productId = product.product_id;
-            let productName = product.product_name;
+            let productName = escapeHtml(product.product_name);
             let productPrice = product.harga_jual;
             let productStock = parseInt(product.quantity_in_stock);
 
@@ -607,7 +613,7 @@
             if (event.target.closest('.product-result')) {
                 let selectedProduct = event.target.closest('.product-result');
                 let productId = selectedProduct.getAttribute('data-id');
-                let productName = selectedProduct.getAttribute('data-name');
+                let productName = escapeHtml(selectedProduct.getAttribute('data-name'));
                 let productPrice = selectedProduct.getAttribute('data-price');
                 let productStock = selectedProduct.getAttribute('data-quantity');
 

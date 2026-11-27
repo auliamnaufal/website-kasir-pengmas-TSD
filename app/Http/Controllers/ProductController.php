@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Product;
 use App\Models\Category;
 use App\Services\AuditLogger;
+use App\Services\StockService;
 use Illuminate\Http\Request;
 use Barryvdh\DomPDF\Facade\Pdf;
 
@@ -56,10 +57,13 @@ class ProductController extends Controller
         $request->validate([
             'product_name' => 'required|string|max:255',
             'category_id' => 'required|exists:categories,category_id',
-            'quantity_in_stock' => 'required|integer',
+            'quantity_in_stock' => 'required|integer|min:0',
             'harga_beli' => 'required|integer|min:0',
             'harga_jual' => 'required|integer|min:0',
-            'gambar' => 'nullable|image|max:2048',
+            'has_expiry' => 'nullable|boolean',
+            'expiry_warning_days' => 'nullable|integer|min:0|max:3650',
+            'expiry_date' => 'nullable|date',
+            'gambar' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'deskripsi' => 'nullable|string',
             'kode_perkiraan' => 'nullable|string|max:255',
         ]);
@@ -71,8 +75,11 @@ class ProductController extends Controller
             return redirect()->back()->withErrors(['product_name' => 'Produk dengan nama yang sama sudah ada.'])->withInput();
         }
     
-        // Simpan data produk
-        $data = $request->all();
+        // Simpan data produk (whitelist; is_active/created_by tidak dari client)
+        $data = $request->only([
+            'product_name', 'category_id', 'quantity_in_stock',
+            'harga_beli', 'harga_jual', 'deskripsi', 'kode_perkiraan',
+        ]);
         if ($request->hasFile('gambar')) {
             $imageName = time() . '.' . $request->gambar->extension();
             $request->gambar->move(public_path('products'), $imageName);
@@ -81,7 +88,16 @@ class ProductController extends Controller
     
         $data['created_by'] = $request->user()->user_id;
         $data['is_active'] = true;
+        $data['has_expiry'] = $request->boolean('has_expiry');
+        $data['expiry_warning_days'] = (int) ($request->input('expiry_warning_days') ?? 30);
         $product = Product::create($data);
+
+        // Opening batch gets the expiry date when the product is perishable.
+        if ($request->filled('expiry_date') && $product->batches()->exists()) {
+            $product->batches()->oldest('id')->first()->update([
+                'expiry_date' => $request->date('expiry_date')->toDateString(),
+            ]);
+        }
 
         $audit->record('produk.dibuat', 'products', $product->product_id, null, $product->only([
             'product_id', 'product_name', 'category_id', 'quantity_in_stock',
@@ -99,10 +115,11 @@ class ProductController extends Controller
         $request->validate([
             'product_name' => 'required|string|max:255',
             'category_id' => 'required|exists:categories,category_id',
-            'quantity_in_stock' => 'required|integer',
-            'harga_beli' => 'required|numeric',
-            'harga_jual' => 'required|numeric',
-            'gambar' => 'nullable|image|max:2048',
+            'harga_beli' => 'required|numeric|min:0',
+            'harga_jual' => 'required|numeric|min:0',
+            'has_expiry' => 'nullable|boolean',
+            'expiry_warning_days' => 'nullable|integer|min:0|max:3650',
+            'gambar' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'deskripsi' => 'nullable|string',
             'kode_perkiraan' => 'nullable|string|max:255',
         ]);
@@ -119,11 +136,25 @@ class ProductController extends Controller
             }
         }
     
-        // Ambil semua data dari request
-        $data = $request->all();
+        // Whitelist kolom yang boleh diubah; stok, is_active, dan created_by
+        // tidak pernah datang dari form ini.
+        $data = $request->only([
+            'product_name', 'category_id', 'harga_beli', 'harga_jual', 'deskripsi', 'kode_perkiraan',
+        ]);
+
+        // Produk boleh diaktifkan/dinonaktifkan oleh admin dan kasir (matriks
+        // §4.1), tetapi created_by tidak pernah berasal dari form.
+        if ($request->has('is_active')) {
+            $data['is_active'] = $request->boolean('is_active');
+        }
 
         $data['harga_beli'] = (float) str_replace(['.', ','], ['', '.'], $request->harga_beli);
         $data['harga_jual'] = (float) str_replace(['.', ','], ['', '.'], $request->harga_jual);
+        $data['has_expiry'] = $request->boolean('has_expiry');
+        $data['expiry_warning_days'] = (int) ($request->input('expiry_warning_days') ?? 30);
+
+        // Stock is never edited here; it only moves through receipts,
+        // disposals, returns, or opname (spec §7.2).
     
         // Jika ada file gambar yang diupload
         if ($request->hasFile('gambar')) {
@@ -200,33 +231,44 @@ class ProductController extends Controller
     }
     
     
-    public function updateStock(Request $request, $id)
+    public function terimaStok(Request $request, $id, StockService $stock)
     {
-        $request->validate([
-            'jumlah_stok' => 'required|integer|min:1',
-            'mode' => 'required|in:tambah,kurang',
+        $data = $request->validate([
+            'qty' => 'required|integer|min:1',
+            'unit_cost' => 'nullable|numeric|min:0',
+            'expiry_date' => 'nullable|date',
+            'supplier_name' => 'nullable|string|max:255',
+            'note' => 'nullable|string|max:255',
         ]);
 
-    
-        // Temukan produk berdasarkan ID
         $product = Product::findOrFail($id);
-    
-        if ($request->mode === 'tambah') {
-            $product->quantity_in_stock += $request->jumlah_stok;
-            $message = 'Stok berhasil ditambahkan.';
-        } else if ($request->mode === 'kurang') {
-            $product->quantity_in_stock -= $request->jumlah_stok;
-    
-            // Pastikan stok tidak negatif
-            $product->quantity_in_stock = max(0, $product->quantity_in_stock);
-            $message = 'Stok berhasil dikurangi.';
-        }
-    
-        $product->save();
-    
-        // Redirect dengan pesan sukses ke produk.index
-        return redirect()->route('products.index')->with('success', $message);
+
+        $stock->receive(
+            $product,
+            (int) $data['qty'],
+            (float) ($data['unit_cost'] ?? $product->harga_beli),
+            isset($data['expiry_date']) ? $data['expiry_date'] : null,
+            null,
+            $data['supplier_name'] ?? null,
+            $data['note'] ?? null,
+        );
+
+        return redirect()->route('products.index')->with('success', 'Penerimaan stok dicatat.');
     }
+
+    public function hapusStok(Request $request, $id, StockService $stock)
+    {
+        $data = $request->validate([
+            'qty' => 'required|integer|min:1',
+            'reason' => 'required|string|max:255',
+        ]);
+
+        $product = Product::findOrFail($id);
+        $stock->dispose($product, (int) $data['qty'], $data['reason']);
+
+        return redirect()->route('products.index')->with('success', 'Penghapusan stok dicatat.');
+    }
+
     public function printBarcode(Request $request)
     {
         // Validasi input

@@ -5,7 +5,10 @@
     <div class="card">
         <div class="card-header bg-secondary text-white d-flex justify-content-between align-items-center">
             <h5 class="mb-0">Detail Tagihan — {{ $ownerLabel }} ({{ $period }})</h5>
-            <a href="{{ route('tagihan.index', ['period' => $period, 'owner_type' => $ownerType, 'owner_id' => $ownerId]) }}" class="btn btn-sm btn-light">Kembali</a>
+            <div>
+                <button type="button" class="btn btn-sm btn-light" onclick="window.print()">Cetak</button>
+                <a href="{{ route('tagihan.index', ['period' => $period, 'owner_type' => $ownerType, 'owner_id' => $ownerId]) }}" class="btn btn-sm btn-light">Kembali</a>
+            </div>
         </div>
         <div class="card-body">
             @if(session('success'))

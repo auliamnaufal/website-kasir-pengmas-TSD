@@ -108,7 +108,7 @@ class LaporanService
             'trenKeuntunganHarian' => $this->perHari(
                 $this->queryItemProduk()
                     ->tap($bulanIni)
-                    ->selectRaw('DATE(orders.order_date) as tanggal, SUM((products.harga_jual - products.harga_beli) * order_details.quantity) as total_keuntungan')
+                    ->selectRaw('DATE(orders.order_date) as tanggal, SUM((order_details.unit_price - COALESCE(order_details.unit_cost, products.harga_beli)) * order_details.quantity) as total_keuntungan')
                     ->groupBy('tanggal')
                     ->get()
             ),
@@ -136,7 +136,7 @@ class LaporanService
                     'products.harga_jual',
                     DB::raw('SUM(order_details.quantity) as total_terjual'),
                     DB::raw('SUM(order_details.quantity * products.harga_jual) as total_omset'),
-                    DB::raw('SUM((products.harga_jual - products.harga_beli) * order_details.quantity) as total_keuntungan')
+                    DB::raw('SUM((order_details.unit_price - COALESCE(order_details.unit_cost, products.harga_beli)) * order_details.quantity) as total_keuntungan')
                 )
                 ->groupBy('products.product_name', 'categories.category_name', 'products.harga_beli', 'products.harga_jual')
                 ->orderBy('total_terjual', 'desc')
@@ -175,7 +175,7 @@ class LaporanService
     {
         return (float) ($this->queryItemProduk()
             ->tap($filter)
-            ->selectRaw('SUM((products.harga_jual - products.harga_beli) * order_details.quantity) AS total')
+            ->selectRaw('SUM((order_details.unit_price - COALESCE(order_details.unit_cost, products.harga_beli)) * order_details.quantity) AS total')
             ->value('total') ?? 0);
     }
 

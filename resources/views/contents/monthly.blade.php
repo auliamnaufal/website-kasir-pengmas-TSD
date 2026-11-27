@@ -4,9 +4,18 @@
 <div class="container-fluid">
     <div class="row mb-4">
         <div class="col-12 text-end">
+            <form method="GET" action="{{ route('admin.monthlyreport') }}" class="d-inline-flex align-items-center gap-2">
+                <label class="mb-0">Bulan</label>
+                <input type="month" name="bulan" value="{{ $bulan->format('Y-m') }}" class="form-control form-control-sm" style="width: auto;">
+                <button class="btn btn-sm btn-primary">Tampilkan</button>
+            </form>
             <a href="{{ route('admin.dashboard') }}" class="btn btn-primary">
                 <i class="mdi mdi-file-chart"></i> Laporan Harian
             </a>
+            <a href="{{ route('admin.monthlyreport.export', ['bulan' => $bulan->format('Y-m')]) }}" class="btn btn-outline-primary">
+                <i class="mdi mdi-download"></i> Export Bulanan
+            </a>
+            <button type="button" class="btn btn-outline-secondary" onclick="window.print()">Cetak</button>
         </div>
     </div>
     <div class="row">

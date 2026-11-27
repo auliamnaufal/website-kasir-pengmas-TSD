@@ -202,11 +202,11 @@
                             @endif
                             <!-- Tombol Tambah Stok -->
                             <button class="btn btn-success btn-sm tambah-stok" data-bs-toggle="modal" data-bs-target="#stokModal" data-mode="tambah" data-kode="{{ $product->product_id }}" data-nama="{{ $product->product_name }}">
-                                Tambah Stok
+                                Penerimaan Stok
                             </button>
                             <!-- Tombol Kurang Stok -->
                             <button class="btn btn-warning btn-sm kurang-stok" data-bs-toggle="modal" data-bs-target="#stokModal" data-mode="kurang" data-kode="{{ $product->product_id }}" data-nama="{{ $product->product_name }}">
-                                Kurang Stok
+                                Penghapusan Stok
                             </button>
                             <!-- Tombol Print Barcode -->
                             <button type="button" class="btn btn-primary btn-sm btn-icon-text text-white"
@@ -246,8 +246,19 @@
                                             </select>
                                         </div>
                                         <div class="mb-3">
-                                            <label for="quantity_in_stock{{ $product->product_id }}" class="form-label">Jumlah Stok</label>
-                                            <input type="number" class="form-control" id="quantity_in_stock{{ $product->product_id }}" name="quantity_in_stock" value="{{ $product->quantity_in_stock }}" required>
+                                            <label class="form-label">Jumlah Stok</label>
+                                            <input type="text" class="form-control" value="{{ $product->quantity_in_stock }}" disabled>
+                                            <small class="text-muted">Stok hanya berubah lewat penerimaan, penghapusan, retur, atau opname.</small>
+                                        </div>
+                                        <div class="form-check mb-2">
+                                            <input type="hidden" name="has_expiry" value="0">
+                                            <input type="checkbox" name="has_expiry" value="1" class="form-check-input"
+                                                id="hasExpiry{{ $product->product_id }}" @checked($product->has_expiry)>
+                                            <label class="form-check-label" for="hasExpiry{{ $product->product_id }}">Produk berkedaluwarsa</label>
+                                        </div>
+                                        <div class="mb-3">
+                                            <label for="expiryWarning{{ $product->product_id }}" class="form-label">Peringatan kedaluwarsa (hari)</label>
+                                            <input type="number" class="form-control" id="expiryWarning{{ $product->product_id }}" name="expiry_warning_days" min="0" max="3650" value="{{ $product->expiry_warning_days ?? 30 }}">
                                         </div>
 
                                         <div class="mb-3">
@@ -356,8 +367,22 @@
                         </select>
                     </div>
                     <div class="mb-3">
-                        <label for="quantity_in_stock" class="form-label">Jumlah Stok</label>
-                        <input type="number" class="form-control" id="quantity_in_stock" name="quantity_in_stock" required>
+                        <label for="quantity_in_stock" class="form-label">Jumlah Stok Awal</label>
+                        <input type="number" class="form-control" id="quantity_in_stock" name="quantity_in_stock" min="0" required>
+                        <small class="text-muted">Stok awal dibuat sebagai batch saldo awal.</small>
+                    </div>
+                    <div class="form-check mb-2">
+                        <input type="hidden" name="has_expiry" value="0">
+                        <input type="checkbox" name="has_expiry" value="1" class="form-check-input" id="has_expiry">
+                        <label class="form-check-label" for="has_expiry">Produk berkedaluwarsa</label>
+                    </div>
+                    <div class="mb-3">
+                        <label for="expiry_warning_days" class="form-label">Peringatan kedaluwarsa (hari)</label>
+                        <input type="number" class="form-control" id="expiry_warning_days" name="expiry_warning_days" min="0" max="3650" value="30">
+                    </div>
+                    <div class="mb-3">
+                        <label for="expiry_date" class="form-label">Tanggal kedaluwarsa stok awal (opsional)</label>
+                        <input type="date" class="form-control" id="expiry_date" name="expiry_date">
                     </div>
 
                     <div class="mb-3">
@@ -417,11 +442,35 @@
                 <div class="modal-body">
                     <p><strong>Kode Barang:</strong> <span id="kodeProduk"></span></p>
                     <p><strong>Nama Barang:</strong> <span id="namaProduk"></span></p>
-                    <input type="hidden" id="product_id" name="product_id">
                     <input type="hidden" id="mode" name="mode">
                     <div class="form-group">
-                        <label for="jumlahStok" id="labelJumlah">Jumlah Stok</label>
-                        <input type="number" id="jumlahStok" name="jumlah_stok" class="form-control" placeholder="Masukkan jumlah" min=1>
+                        <label for="jumlahStok" id="labelJumlah">Jumlah</label>
+                        <input type="number" id="jumlahStok" name="qty" class="form-control" placeholder="Masukkan jumlah" min="1" required>
+                    </div>
+                    <div id="terima-fields">
+                        <div class="form-group mt-2">
+                            <label for="unitCost">Harga beli per unit</label>
+                            <input type="number" step="0.01" id="unitCost" name="unit_cost" class="form-control" min="0">
+                            <small class="text-muted">Kosongkan untuk memakai harga beli produk.</small>
+                        </div>
+                        <div class="form-group mt-2">
+                            <label for="expiryDate">Tanggal kedaluwarsa batch</label>
+                            <input type="date" id="expiryDate" name="expiry_date" class="form-control">
+                        </div>
+                        <div class="form-group mt-2">
+                            <label for="supplierName">Supplier</label>
+                            <input type="text" id="supplierName" name="supplier_name" class="form-control" maxlength="255">
+                        </div>
+                        <div class="form-group mt-2">
+                            <label for="noteStok">Catatan</label>
+                            <input type="text" id="noteStok" name="note" class="form-control" maxlength="255">
+                        </div>
+                    </div>
+                    <div id="hapus-fields" style="display: none;">
+                        <div class="form-group mt-2">
+                            <label for="reasonStok">Alasan penghapusan (wajib)</label>
+                            <input type="text" id="reasonStok" name="reason" class="form-control" maxlength="255">
+                        </div>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -695,11 +744,14 @@
                 const kode = stokButton.getAttribute('data-kode');
                 const nama = stokButton.getAttribute('data-nama');
 
-                document.getElementById('stokForm').setAttribute('action', `/kelola/produk/${kode}/update-stock`);
+                const isTerima = mode === 'tambah';
+                document.getElementById('stokForm').setAttribute('action', isTerima ? `/kelola/produk/${kode}/terima-stok` : `/kelola/produk/${kode}/hapus-stok`);
                 document.getElementById('kodeProduk').innerText = kode;
                 document.getElementById('namaProduk').innerText = nama;
                 document.getElementById('mode').value = mode;
-                document.getElementById('labelJumlah').innerText = mode === 'tambah' ? 'Tambah Stok' : 'Kurang Stok';
+                document.getElementById('labelJumlah').innerText = isTerima ? 'Jumlah diterima' : 'Jumlah dihapus';
+                document.getElementById('terima-fields').style.display = isTerima ? '' : 'none';
+                document.getElementById('hapus-fields').style.display = isTerima ? 'none' : '';
             }
         });
     });
@@ -724,6 +776,12 @@
 
 <!-- JavaScript untuk Pencarian AJAX -->
 <script>
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, function (char) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char];
+        });
+    }
+
     document.getElementById('search-product').addEventListener('keyup', function() {
         const searchTerm = this.value.toLowerCase();
 
@@ -744,7 +802,7 @@
                         row.className = 'product-row';
                         row.innerHTML = `
                             <td>${product.product_id}</td>
-                            <td>${product.product_name}</td>
+                            <td>${escapeHtml(product.product_name)}</td>
                             <td>${product.quantity_in_stock}</td>
                             <td>Rp${parseInt(product.harga_jual).toLocaleString('id-ID')}</td>
                             <td>
@@ -753,15 +811,15 @@
                                     <i class="mdi mdi-pencil"></i> Edit
                                 </a>
                                 <!-- Tombol Nonaktifkan dengan SweetAlert2 -->
-                                <button class="btn btn-sm btn-danger nonaktifkan-product" data-id="${ product.product_id }" data-name="${ product.product_name }">
+                                <button class="btn btn-sm btn-danger nonaktifkan-product" data-id="${ product.product_id }" data-name="${ escapeHtml(product.product_name) }">
                                     <i class="mdi mdi-close-circle"></i> Nonaktifkan
                                 </button>
                                 <!-- Tombol Tambah Stok -->
-                                <button class="btn btn-success btn-sm tambah-stok" data-bs-toggle="modal" data-bs-target="#stokModal" data-mode="tambah" data-kode="${ product.product_id }" data-nama="${ product.product_name }">
+                                <button class="btn btn-success btn-sm tambah-stok" data-bs-toggle="modal" data-bs-target="#stokModal" data-mode="tambah" data-kode="${ product.product_id }" data-nama="${ escapeHtml(product.product_name) }">
                                     Tambah Stok
                                 </button>
                                 <!-- Tombol Kurang Stok -->
-                                <button class="btn btn-warning btn-sm kurang-stok" data-bs-toggle="modal" data-bs-target="#stokModal" data-mode="kurang" data-kode="${ product.product_id }" data-nama="${ product.product_name }">
+                                <button class="btn btn-warning btn-sm kurang-stok" data-bs-toggle="modal" data-bs-target="#stokModal" data-mode="kurang" data-kode="${ product.product_id }" data-nama="${ escapeHtml(product.product_name) }">
                                     Kurang Stok
                                 <!-- Tombol Print Barcode -->
                                 <button type="button" class="btn btn-primary btn-sm btn-icon-text text-white"
