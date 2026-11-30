@@ -11,8 +11,6 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-        // Percayai proxy/tunnel (Cloudflare) agar URL yang dibuat memakai https.
-        $middleware->trustProxies(at: '*');
         $middleware->alias([
             // 'admin' => \App\Http\Middleware\AdminMiddleware::class,
             // 'karyawan' => \App\Http\Middleware\KaryawanMiddleware::class,
