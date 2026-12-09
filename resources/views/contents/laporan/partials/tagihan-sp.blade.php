@@ -6,6 +6,7 @@
         <div class="col-md-3"><small>Potong Karyawan Koperasi</small><h5>{{ $rp($data['potong_koperasi']) }}</h5></div>
         <div class="col-md-3"><small>Jumlah Terima</small><h5>{{ $rp($data['jumlah_terima']) }}</h5></div>
         <div class="col-md-3"><small>Potong Capeg PDAM</small><h5>{{ $rp($data['potong_capeg']) }}</h5></div>
+        <div class="col-md-3"><small>Selisih dengan Bulan Lalu</small><h5 class="{{ $data['delta_total'] < 0 ? 'text-danger' : '' }}">{{ $rp($data['delta_total']) }}</h5></div>
     </div>
     <div class="table-responsive"><table class="table table-sm table-bordered laporan-table">
         <thead><tr><th>No</th><th>Anggota</th><th>Pinjaman Baru</th><th class="text-end">Pokok</th><th class="text-end">Sisa Bulan Ini</th><th class="text-end">Sisa Bulan Lalu</th><th class="text-end">Simp. Pokok</th><th class="text-end">Simp. Wajib</th><th class="text-end">Bunga</th><th class="text-end">Angsuran</th><th class="text-end">Jumlah</th><th>Ke</th><th>Lama</th><th>Sisa</th><th>Metode</th></tr></thead>

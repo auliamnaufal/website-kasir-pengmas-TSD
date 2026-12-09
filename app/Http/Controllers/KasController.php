@@ -13,6 +13,8 @@ use App\Services\PinjamanService;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 
@@ -30,41 +32,65 @@ class KasController extends Controller
     }
 
 
-    public function importSaldoPinjaman(Request $request, PinjamanService $pinjaman, AuditLogger $audit)
+    public function importSaldoPinjaman(Request $request, PinjamanService $pinjaman)
     {
         $request->validate(['file' => ['required', 'file', 'mimes:xlsx,csv,txt', 'max:4096']]);
 
-        $sheet = IOFactory::load($request->file('file')->getRealPath())->getActiveSheet();
-        $rows = $sheet->toArray(null, true, true, false);
-        $header = array_map(fn ($h) => strtolower(trim((string) $h)), array_shift($rows) ?? []);
-        $index = array_flip($header);
-
-        foreach (['nomor_anggota', 'pokok', 'tenor'] as $required) {
-            if (! isset($index[$required])) {
-                return back()->withErrors(['file' => "Kolom {$required} tidak ditemukan."]);
-            }
-        }
-
+        [$rows, $index] = $this->readImport($request->file('file'), ['pokok', 'tenor']);
         $data = [];
         foreach ($rows as $row) {
-            if (trim((string) ($row[$index['nomor_anggota']] ?? '')) === '') {
+            $nomor = isset($index['nomor_anggota']) ? trim((string) ($row[$index['nomor_anggota']] ?? '')) : '';
+            $nama = isset($index['nama']) ? trim((string) ($row[$index['nama']] ?? '')) : '';
+            if ($nomor === '' && $nama === '') {
                 continue;
             }
             $data[] = [
-                'nomor_anggota' => $row[$index['nomor_anggota']] ?? null,
+                'nomor_anggota' => $nomor !== '' ? $nomor : null,
+                'nama' => $nama !== '' ? $nama : null,
                 'pokok' => $row[$index['pokok']] ?? 0,
                 'tenor' => $row[$index['tenor']] ?? 0,
-                'bunga_persen' => $index['bunga_persen'] ?? null ? ($row[$index['bunga_persen']] ?? null) : null,
-                'angsuran_ke' => $index['angsuran_ke'] ?? null ? ($row[$index['angsuran_ke']] ?? 1) : 1,
-                'tanggal_mulai' => $index['tanggal_mulai'] ?? null ? ($row[$index['tanggal_mulai']] ?? null) : null,
-                'metode_bayar' => $index['metode_bayar'] ?? null ? ($row[$index['metode_bayar']] ?? 'potong_gaji') : 'potong_gaji',
+                'bunga_persen' => isset($index['bunga_persen']) ? ($row[$index['bunga_persen']] ?? null) : null,
+                'angsuran_ke' => isset($index['angsuran_ke']) ? ($row[$index['angsuran_ke']] ?? 1) : 1,
+                'tanggal_mulai' => isset($index['tanggal_mulai']) ? ($row[$index['tanggal_mulai']] ?? null) : null,
+                'metode_bayar' => isset($index['metode_bayar']) ? ($row[$index['metode_bayar']] ?? 'potong_gaji') : 'potong_gaji',
             ];
         }
 
+        if ($request->boolean('preview')) {
+            session(['pinjaman_import_rows' => $data]);
+
+            return redirect()->route('kas.impor-pinjaman.preview');
+        }
+
         $result = $pinjaman->importSaldoAwal($data, $request->user());
-        $audit->record('pinjaman.impor_saldo_awal', 'pinjaman', null, null, $result);
+        app(AuditLogger::class)->record('pinjaman.impor_saldo_awal', 'pinjaman', null, null, $result);
 
         return back()->with('success', $result['created'].' saldo awal pinjaman diimpor; '.$result['skipped'].' dilewati.')
+            ->withErrors(['file' => implode(' ', $result['errors'])]);
+    }
+
+    public function previewSaldoPinjaman(PinjamanService $pinjaman)
+    {
+        $rows = session('pinjaman_import_rows', []);
+
+        return view('contents.kas-preview-pinjaman', [
+            'rows' => $pinjaman->previewSaldoAwal($rows),
+        ]);
+    }
+
+    public function confirmSaldoPinjaman(Request $request, PinjamanService $pinjaman, AuditLogger $audit)
+    {
+        $rows = session('pinjaman_import_rows', []);
+        if ($rows === []) {
+            return redirect()->route('kas.index')->withErrors(['file' => 'Sesi pratinjau sudah habis; unggah ulang file.']);
+        }
+
+        $result = $pinjaman->importSaldoAwal($rows, $request->user());
+        session()->forget('pinjaman_import_rows');
+        $audit->record('pinjaman.impor_saldo_awal', 'pinjaman', null, null, $result);
+
+        return redirect()->route('kas.index')
+            ->with('success', $result['created'].' saldo awal pinjaman diimpor; '.$result['skipped'].' dilewati.')
             ->withErrors(['file' => implode(' ', $result['errors'])]);
     }
 
@@ -121,17 +147,7 @@ class KasController extends Controller
     {
         $request->validate(['file' => ['required', 'file', 'mimes:xlsx,csv,txt', 'max:4096']]);
 
-        $sheet = IOFactory::load($request->file('file')->getRealPath())->getActiveSheet();
-        $rows = $sheet->toArray(null, true, true, false);
-        $header = array_map(fn ($h) => strtolower(trim((string) $h)), array_shift($rows) ?? []);
-        $index = array_flip($header);
-
-        foreach (['bulan', 'kategori', 'arah', 'jumlah'] as $required) {
-            if (! isset($index[$required])) {
-                return back()->withErrors(['file' => "Kolom {$required} tidak ditemukan."]);
-            }
-        }
-
+        [$rows, $index] = $this->readImport($request->file('file'), ['bulan', 'kategori', 'arah', 'jumlah']);
         $count = 0;
         foreach ($rows as $row) {
             $bulan = trim((string) ($row[$index['bulan']] ?? ''));
@@ -155,6 +171,22 @@ class KasController extends Controller
         return back()->with('success', "{$count} baris kas historis diimpor.");
     }
 
+    /** @return array{0: array<int, array<int, mixed>>, 1: array<string, int>} */
+    private function readImport(UploadedFile $file, array $required): array
+    {
+        $sheet = IOFactory::load($file->getRealPath())->getActiveSheet();
+        $rows = $sheet->toArray(null, true, true, false);
+        $header = array_map(fn ($h) => strtolower(trim((string) $h)), array_shift($rows) ?? []);
+        $index = array_flip($header);
+
+        foreach ($required as $column) {
+            if (! isset($index[$column])) {
+                throw ValidationException::withMessages(['file' => "Kolom {$column} tidak ditemukan."]);
+            }
+        }
+
+        return [$rows, $index];
+    }
 
     public function reverse(KasTransaksi $kas, Request $request, KasService $service, AuditLogger $audit)
     {

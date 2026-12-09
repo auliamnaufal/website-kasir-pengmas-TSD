@@ -1,5 +1,6 @@
 @php($rp = fn ($n) => 'Rp ' . number_format((float) $n, 0, ',', '.'))
 <div class="card"><div class="card-body">
+    <div class="text-end mb-2"><a class="btn btn-sm btn-outline-primary" target="_blank" href="{{ route('laporan.tagihan-perorangan.cetak', ['bulan' => $data['bulan']->format('Y-m')]) }}">Cetak Semua Anggota</a></div>
     <h5 class="text-center">TAGIHAN KARYAWAN</h5>
     <p class="text-center">{{ $data['bulan']->translatedFormat('F Y') }} — {{ $data['user']->nomor_anggota }} {{ $data['user']->name }}</p>
     <table class="table table-sm table-bordered laporan-table">

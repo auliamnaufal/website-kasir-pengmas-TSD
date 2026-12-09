@@ -68,6 +68,7 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         Route::prefix('admin')->group(function () {
             Route::get('/', [DashboardController::class, 'index'])->name('admin.dashboard');
             Route::get('/laporan', [LaporanController::class, 'index'])->name('laporan.index');
+            Route::get('/laporan/tagihan-perorangan-cetak', [LaporanController::class, 'cetakTagihanPerorangan'])->name('laporan.tagihan-perorangan.cetak');
             Route::get('/laporan/{report}/export', [LaporanController::class, 'export'])->whereIn('report', array_keys(LaporanController::REPORTS))->name('laporan.export');
             Route::get('/laporan/{report}', [LaporanController::class, 'show'])->whereIn('report', array_keys(LaporanController::REPORTS))->name('laporan.show');
             Route::get('/laporan-bulanan', [DashboardController::class, 'monthlyReport'])->name('admin.monthlyreport');
@@ -142,6 +143,8 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         Route::post('/kas/saldo', [KasController::class, 'storeSaldo'])->name('kas.saldo');
         Route::post('/kas/impor-historis', [KasController::class, 'importHistorik'])->name('kas.impor-historis');
         Route::post('/kas/impor-pinjaman', [KasController::class, 'importSaldoPinjaman'])->name('kas.impor-pinjaman');
+        Route::get('/kas/impor-pinjaman/preview', [KasController::class, 'previewSaldoPinjaman'])->name('kas.impor-pinjaman.preview');
+        Route::post('/kas/impor-pinjaman/confirm', [KasController::class, 'confirmSaldoPinjaman'])->name('kas.impor-pinjaman.confirm');
         Route::post('/kas/{kas}/balik', [KasController::class, 'reverse'])->whereNumber('kas')->name('kas.balik');
         Route::post('/kas/fisik', [KasController::class, 'storeFisik'])->name('kas.fisik');
 

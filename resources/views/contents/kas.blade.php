@@ -50,8 +50,9 @@
         </form>
         <form method="POST" action="{{ route('kas.impor-pinjaman') }}" enctype="multipart/form-data" class="row g-2 mt-2">
             @csrf
+            <input type="hidden" name="preview" value="1">
             <div class="col-9"><input type="file" name="file" class="form-control" accept=".xlsx,.csv,.txt" required></div>
-            <div class="col-3"><button class="btn btn-outline-primary w-100">Impor Saldo Pinjaman</button></div>
+            <div class="col-3"><button class="btn btn-outline-primary w-100">Pratinjau Saldo Pinjaman</button></div>
             <div class="col-12"><small class="text-muted">Kolom: nomor_anggota, pokok, tenor, bunga_persen, angsuran_ke, tanggal_mulai, metode_bayar.</small></div>
         </form>
         <h6 class="mt-3">Riwayat Kas Fisik</h6>

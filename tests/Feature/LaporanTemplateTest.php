@@ -220,4 +220,20 @@ class LaporanTemplateTest extends TestCase
         $this->assertDatabaseHas('orders', ['peminta_user_id' => $peminta->user_id, 'peruntukan' => 'rapat']);
     }
 
+
+    public function test_opening_loan_import_has_preview_and_mass_print(): void
+    {
+        $admin = $this->admin();
+        $employee = User::create(['nomor_anggota' => 'ANG-10', 'name' => 'Anggota Pratinjau', 'role' => 'anggota']);
+        $csv = "nama,pokok,tenor,angsuran_ke\nAnggota Pratinjau,1200000,12,1\n";
+        $file = \Illuminate\Http\UploadedFile::fake()->createWithContent('pinjaman.csv', $csv);
+
+        $this->actingAs($admin)->post(route('kas.impor-pinjaman'), ['file' => $file, 'preview' => 1])
+            ->assertRedirect(route('kas.impor-pinjaman.preview'));
+        $this->actingAs($admin)->get(route('kas.impor-pinjaman.preview'))->assertOk()->assertSee('Anggota Pratinjau');
+
+        $this->actingAs($admin)->get(route('laporan.tagihan-perorangan.cetak', ['bulan' => now()->format('Y-m')]))
+            ->assertOk();
+    }
+
 }

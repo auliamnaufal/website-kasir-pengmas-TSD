@@ -155,6 +155,13 @@ class LaporanTemplateService
         $koperasi = round((float) ($perKelompok['karyawan_koperasi']['jumlah'] ?? 0), 2);
         $capeg = round((float) ($perKelompok['capeg_pdam']['jumlah'] ?? 0), 2);
 
+        $prevAwal = $awal->copy()->subMonthNoOverflow()->startOfMonth();
+        $prevAkhir = $prevAwal->copy()->endOfMonth();
+        $prevTotal = (float) PinjamanAngsuran::whereBetween('jatuh_tempo', [$prevAwal->toDateString(), $prevAkhir->toDateString()])
+            ->where('status', '!=', 'pelunasan')
+            ->whereHas('pinjaman', fn ($q) => $q->where('status', 'aktif'))
+            ->sum(DB::raw('pokok + bunga'));
+
         return [
             'bulan' => $awal,
             'rows' => $rows,
@@ -166,6 +173,8 @@ class LaporanTemplateService
             'jumlah_terima' => round($total - $bayarSendiri - $koperasi - $capeg, 2),
             'total_toko' => round((float) $rows->sum('tagihan_toko'), 2),
             'total_semua' => round((float) $rows->sum('total_potongan'), 2),
+            'previous_total' => round($prevTotal, 2),
+            'delta_total' => round($total - $prevTotal, 2),
         ];
     }
 

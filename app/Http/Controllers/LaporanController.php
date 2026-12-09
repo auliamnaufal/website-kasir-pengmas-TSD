@@ -45,6 +45,22 @@ class LaporanController extends Controller
         return view('contents.laporan.index', ['reports' => $reports]);
     }
 
+
+    public function cetakTagihanPerorangan(Request $request)
+    {
+        if (auth()->user()?->role !== 'admin' && auth()->user()?->role !== 'kasir') {
+            abort(403);
+        }
+
+        $bulan = $this->bulan($request)->format('Y-m');
+        $rows = User::aktif()->orderBy('name')->get()
+            ->map(fn (User $user) => $this->reports->tagihanKaryawan($bulan, $user->user_id))
+            ->filter(fn (array $data) => $data['rows']->isNotEmpty() || $data['opening'] != 0)
+            ->values();
+
+        return view('contents.laporan.cetak-tagihan-perorangan', ['rows' => $rows, 'bulan' => $this->bulan($request)]);
+    }
+
     public function show(Request $request, string $report)
     {
         $this->authorizeReport($report);
@@ -69,6 +85,11 @@ class LaporanController extends Controller
         abort_unless(isset(self::REPORTS[$report]), 404);
 
         $data = $this->data($request, $report);
+
+        if ($report === 'stock-kategori') {
+            return $this->exportStockWorkbook($data, $this->bulan($request));
+        }
+
         $rows = $this->exportRows($report, $data);
         $sheetName = substr(preg_replace('/[^A-Za-z0-9 ]/', '', self::REPORTS[$report][1]), 0, 31);
 
@@ -139,6 +160,47 @@ class LaporanController extends Controller
         };
     }
 
+
+
+    private function exportStockWorkbook(array $data, Carbon $bulan)
+    {
+        $spreadsheet = new Spreadsheet;
+        $spreadsheet->removeSheetByIndex(0);
+        $number = 1;
+        foreach ($data['categories'] as $category => $lines) {
+            $sheet = $spreadsheet->createSheet();
+            $title = preg_replace('/[^A-Za-z0-9 ]/', '', $category) ?: 'Kategori';
+            $sheet->setTitle(substr($title.' '.$number++, 0, 31));
+            $sheet->fromArray(['STOCK BARANG AKHIR BULAN '.strtoupper($bulan->format('F Y')), $category], null, 'A1');
+            $sheet->fromArray(['Barang', 'Sisa Qty', 'Sisa Harga', 'Sisa Nilai', 'Beli Qty', 'Beli Harga', 'Beli Nilai', 'Jual Qty', 'Jual Harga', 'Jual Nilai', 'Akhir Qty', 'Akhir Harga', 'Akhir Nilai', 'Retur Supplier', 'Hapus', 'Opname'], null, 'A3');
+            $row = 4;
+            foreach ($lines as $r) {
+                $sheet->fromArray([
+                    $r['product']->product_name, $r['opening_qty'], $r['opening_qty'] ? $r['opening_value'] / $r['opening_qty'] : 0, $r['opening_value'],
+                    $r['buy_qty'], $r['buy_price'], $r['buy_value'], $r['sale_qty'], $r['sale_price'], $r['sale_value'],
+                    $r['closing_qty'], $r['closing_price'], $r['closing_value'], $r['retur_supplier_value'], $r['hapus_value'], $r['opname_value'],
+                ], null, 'A'.$row++);
+            }
+        }
+
+        $laba = $this->reports->labaPertokoan($bulan->format('Y-m'));
+        $sheet = $spreadsheet->createSheet();
+        $sheet->setTitle('LABA');
+        $sheet->fromArray(['LABA PERTOKOAN '.strtoupper($bulan->format('F Y'))], null, 'A1');
+        $sheet->fromArray(['Kategori', 'Saldo Awal', 'Pembelian', 'Jumlah Stock', 'HPP', 'Stock Akhir', 'Penjualan', 'Laba'], null, 'A3');
+        $row = 4;
+        foreach ($laba['rows'] as $r) {
+            $sheet->fromArray([$r['kategori'], $r['opening'], $r['buy'], $r['available'], $r['hpp'], $r['closing'], $r['sales'], $r['laba']], null, 'A'.$row++);
+        }
+        $sheet->fromArray(['TOTAL', $laba['total']['opening'], $laba['total']['buy'], $laba['total']['available'], $laba['total']['hpp'], $laba['total']['closing'], $laba['total']['sales'], $laba['total']['laba']], null, 'A'.$row);
+
+        $writer = new Xlsx($spreadsheet);
+        $filename = 'stock-kategori-'.$bulan->format('Y-m').'.xlsx';
+
+        return response()->streamDownload(fn () => $writer->save('php://output'), $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
 
     private function exportKas(array $data): array
     {

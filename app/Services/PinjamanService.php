@@ -500,6 +500,47 @@ class PinjamanService
     }
 
 
+
+    /** @param array<int, array<string, mixed>> $rows */
+    public function previewSaldoAwal(array $rows): array
+    {
+        return collect($rows)->map(function (array $row, int $i) {
+            $user = $this->findAnggotaSaldoAwal($row);
+            $status = ! $user ? 'tidak_cocok' : (! $user->is_active ? 'nonaktif' : 'cocok');
+
+            return [
+                'baris' => $i + 2,
+                'row' => $row,
+                'user' => $user,
+                'status' => $status,
+                'label' => match ($status) {
+                    'cocok' => $user->nomor_anggota.' — '.$user->name,
+                    'nonaktif' => ($user->nomor_anggota.' — '.$user->name).' (nonaktif)',
+                    default => 'Tidak cocok',
+                },
+            ];
+        })->all();
+    }
+
+    private function findAnggotaSaldoAwal(array $row): ?User
+    {
+        $nomor = trim((string) ($row['nomor_anggota'] ?? ''));
+        $nama = trim((string) ($row['nama'] ?? ''));
+
+        if ($nomor !== '') {
+            $user = User::where('nomor_anggota', $nomor)->orWhere('nomor_anggota', ltrim($nomor, ' 0'))->first();
+            if ($user) {
+                return $user;
+            }
+        }
+
+        if ($nama !== '') {
+            return User::whereRaw('LOWER(name) = ?', [mb_strtolower($nama)])->first();
+        }
+
+        return null;
+    }
+
     /**
      * Impor saldo awal pinjaman dari rekap klien. Tidak membuat kas: angsuran
      * sebelum angsuran_ke ditandai lunas, sisanya menjadi jadwal berjalan.
@@ -514,14 +555,13 @@ class PinjamanService
         $errors = [];
 
         foreach ($rows as $i => $row) {
-            $nomor = trim((string) ($row['nomor_anggota'] ?? ''));
-            $anggota = User::where('nomor_anggota', ltrim($nomor, ' 0'))->orWhere('nomor_anggota', $nomor)->first();
+            $anggota = $this->findAnggotaSaldoAwal($row);
             $pokok = (float) ($row['pokok'] ?? 0);
             $tenor = (int) ($row['tenor'] ?? 0);
             $angsuranKe = max(1, (int) ($row['angsuran_ke'] ?? 1));
 
-            if (! $anggota || $pokok <= 0 || $tenor <= 0) {
-                $errors[] = 'Baris '.($i + 2).': anggota/pokok/tenor tidak valid.';
+            if (! $anggota || ! $anggota->is_active || $pokok <= 0 || $tenor <= 0) {
+                $errors[] = 'Baris '.($i + 2).': anggota/pokok/tenor tidak valid atau anggota nonaktif.';
                 $skipped++;
 
                 continue;
