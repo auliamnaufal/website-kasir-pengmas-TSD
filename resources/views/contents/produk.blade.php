@@ -254,6 +254,17 @@
                                                 @endforeach
                                             </select>
                                         </div>
+                                        <div class="row">
+                                            <div class="col-md-6 mb-3">
+                                                <label class="form-label">Jenis Permintaan</label>
+                                                <select name="jenis_permintaan" class="form-select"><option value="">-</option>@foreach(\App\Models\Product::JENIS_PERMINTAAN as $k => $v)<option value="{{ $k }}" @selected($product->jenis_permintaan === $k)>{{ $v }}</option>@endforeach</select>
+                                            </div>
+                                            <div class="col-md-6 mb-3">
+                                                <label class="form-label">Mata Anggaran</label>
+                                                <select name="mata_anggaran_id" class="form-select"><option value="">-</option>@foreach($mataAnggaran as $a)<option value="{{ $a->id }}" @selected($product->mata_anggaran_id === $a->id)>{{ $a->kode }} — {{ $a->nama }}</option>@endforeach</select>
+                                            </div>
+                                        </div>
+                                        <div class="form-check mb-2"><input type="hidden" name="is_layanan" value="0"><input type="checkbox" name="is_layanan" value="1" class="form-check-input" id="isLayanan{{ $product->product_id }}" @checked($product->is_layanan)><label class="form-check-label" for="isLayanan{{ $product->product_id }}">Layanan (tanpa stok)</label></div>
                                         <div class="mb-3">
                                             <label class="form-label">Jumlah Stok</label>
                                             <input type="text" class="form-control" value="{{ $product->quantity_in_stock }}" disabled>
@@ -343,6 +354,14 @@
                         <label for="category_name" class="form-label">Nama Kategori</label>
                         <input type="text" class="form-control" id="category_name" name="category_name" required>
                     </div>
+                    <div class="mb-3">
+                        <label class="form-label">Jenis Piutang</label>
+                        <select name="jenis_piutang" class="form-select">
+                            <option value="pertokoan">Pertokoan</option>
+                            <option value="konsinyasi">Konsinyasi</option>
+                            <option value="perkopian">Perkopian</option>
+                        </select>
+                    </div>
                     <button type="submit" class="btn btn-primary">Simpan Kategori</button>
                 </form>
             </div>
@@ -377,6 +396,20 @@
                             @endforeach
                         </select>
                     </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Jenis Permintaan</label>
+                            <select name="jenis_permintaan" class="form-select">
+                                <option value="">-</option>
+                                @foreach(\App\Models\Product::JENIS_PERMINTAAN as $k => $v)<option value="{{ $k }}">{{ $v }}</option>@endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Mata Anggaran</label>
+                            <select name="mata_anggaran_id" class="form-select"><option value="">-</option>@foreach($mataAnggaran as $a)<option value="{{ $a->id }}">{{ $a->kode }} — {{ $a->nama }}</option>@endforeach</select>
+                        </div>
+                    </div>
+                    <div class="form-check mb-2"><input type="hidden" name="is_layanan" value="0"><input type="checkbox" name="is_layanan" value="1" class="form-check-input" id="is_layanan"><label class="form-check-label" for="is_layanan">Layanan (tanpa stok, mis. fotocopy)</label></div>
                     <div class="mb-3">
                         <label for="quantity_in_stock" class="form-label">Jumlah Stok Awal</label>
                         <input type="number" class="form-control" id="quantity_in_stock" name="quantity_in_stock" min="0" required>

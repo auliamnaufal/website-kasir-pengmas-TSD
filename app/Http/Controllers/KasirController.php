@@ -17,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Milon\Barcode\DNS1D;
 
 class KasirController extends Controller
 {
@@ -68,6 +69,7 @@ class KasirController extends Controller
             'products' => 'required|array|min:1',
             'products.*.id' => ['required', 'distinct', Rule::exists('products', 'product_id')->where('is_active', true)],
             'products.*.quantity' => 'required|integer|min:1',
+            'peruntukan' => ['nullable', Rule::in(['konsumsi', 'rapat', 'tamu'])],
         ]);
 
         $paymentMethod = match ($data['payment_method']) {
@@ -119,7 +121,7 @@ class KasirController extends Controller
 
                 $quantity = (int) $line['quantity'];
 
-                if ($product->quantity_in_stock < $quantity) {
+                if (! $product->is_layanan && $product->quantity_in_stock < $quantity) {
                     throw ValidationException::withMessages([
                         'products' => 'Stok tidak cukup untuk produk: '.$product->product_name,
                     ]);
@@ -153,6 +155,7 @@ class KasirController extends Controller
                 'user_id' => $ownerType === 'anggota' ? $ownerId : null,
                 'pembeli_user_id' => $pembeliId,
                 'peminta_user_id' => $pemintaId,
+                'peruntukan' => $ownerType === 'bagian' ? ($data['peruntukan'] ?? 'konsumsi') : null,
                 'diminta_oleh' => $dimintaOleh,
                 'created_by' => auth()->id(),
             ]);
@@ -169,9 +172,11 @@ class KasirController extends Controller
                     'unit_price' => $line['unit_price'],
                 ]);
 
-                // FEFO allocation + frozen HPP (spec §7.2). Throws (and rolls the
-                // whole sale back) when batch stock is insufficient.
-                $allocations = $stock->consume($product, $line['quantity'], 'order_details', $detail->order_detail_id);
+                // FEFO allocation + frozen HPP (spec §7.2). Layanan (fotocopy,
+                // jilid) tidak menyentuh stok dan tidak punya batch.
+                $allocations = $product->is_layanan
+                    ? []
+                    : $stock->consume($product, $line['quantity'], 'order_details', $detail->order_detail_id);
 
                 $unitCost = 0.0;
                 foreach ($allocations as $allocation) {
@@ -185,7 +190,9 @@ class KasirController extends Controller
                     ]);
                 }
 
-                $detail->update(['unit_cost' => round($unitCost / $line['quantity'], 2)]);
+                if (! $product->is_layanan) {
+                    $detail->update(['unit_cost' => round($unitCost / $line['quantity'], 2)]);
+                }
 
                 $orderDetails[] = [
                     'product_name' => $product->product_name,
@@ -217,7 +224,7 @@ class KasirController extends Controller
                     'source_id' => $payment->payment_id,
                     'amount' => $totalAmount,
                     'status' => 'belum_lunas',
-                    'period' => Piutang::periodFor(now()),
+                    'period' => Piutang::periodForOwner($ownerType, now()),
                     'created_by' => auth()->id(),
                 ]);
             }
@@ -252,11 +259,25 @@ class KasirController extends Controller
             ];
         });
 
+        $barcodeBase64 = null;
+        try {
+            $barcodeBase64 = (new DNS1D())->getBarcodePNG(
+                (string) $result['order']->order_id,
+                'C128',
+                2,
+                40,
+                [0, 0, 0],
+                false
+            );
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
         $receiptData = [
-            'store_name' => 'My Store Name',
-            'store_address' => '123 Example St, City, Country',
+            'store_name' => 'Kasir UMKM TSD',
+            'store_address' => 'kasir.kopkartirtasuci.com',
             'order_id' => $result['order']->order_id,
-            'order_date' => $result['order']->order_date,
+            'order_date' => \Carbon\Carbon::parse($result['order']->order_date)->format('d/m/Y H:i'),
             'payment_method' => $paymentMethod,
             'total_amount' => $result['total'],
             'owner_type' => $ownerType,
@@ -266,6 +287,7 @@ class KasirController extends Controller
             'diminta_oleh' => $dimintaOleh,
             'kasir' => auth()->user()?->name,
             'order_details' => $result['order_details'],
+            'barcode_base64' => $barcodeBase64,
         ];
 
         return response()->json([

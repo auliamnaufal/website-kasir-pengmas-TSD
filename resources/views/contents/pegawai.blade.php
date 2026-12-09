@@ -138,6 +138,14 @@
                                                             </select>
                                                         </div>
                                                         <div class="mb-3">
+                                                            <label class="form-label">Kelompok Penagihan</label>
+                                                            <select name="kelompok_penagihan" class="form-control">
+                                                                @foreach(\App\Models\User::KELOMPOK_PENAGIHAN as $k => $v)
+                                                                    <option value="{{ $k }}" @selected($karyawan->kelompok_penagihan === $k)>{{ $v }}</option>
+                                                                @endforeach
+                                                            </select>
+                                                        </div>
+                                                        <div class="mb-3">
                                                             <label class="form-label">Jabatan</label>
                                                             <select name="jabatan" class="form-control">
                                                                 <option value="">-</option>

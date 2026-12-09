@@ -32,6 +32,16 @@ class PinjamanAngsuran extends Model
         return $this->belongsTo(Pinjaman::class, 'pinjaman_id');
     }
 
+    public function pembayaran()
+    {
+        return $this->hasMany(PinjamanAngsuranPembayaran::class, 'pinjaman_angsuran_id');
+    }
+
+    public function totalDibayar(): float
+    {
+        return round((float) $this->pembayaran()->sum('jumlah'), 2);
+    }
+
     public function total(): float
     {
         return round((float) $this->pokok + (float) $this->bunga, 2);

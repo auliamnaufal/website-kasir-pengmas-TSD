@@ -121,6 +121,13 @@ class Piutang extends Model
      *   - day <= 15 -> window closes on the 15th of THIS month -> period = this month
      *   - day >= 16 -> window closes on the 15th of NEXT month -> period = next month
      */
+    public static function periodForOwner(?string $ownerType, DateTimeInterface $date): string
+    {
+        return $ownerType === 'bagian'
+            ? Carbon::instance($date)->format('Y-m')
+            : self::periodFor($date);
+    }
+
     public static function periodFor(DateTimeInterface $date): string
     {
         $carbon = Carbon::instance($date);

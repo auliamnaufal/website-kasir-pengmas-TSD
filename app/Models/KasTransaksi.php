@@ -14,6 +14,8 @@ class KasTransaksi extends Model
     protected $fillable = [
         'arah',
         'amount',
+        'unit',
+        'kategori',
         'source_type',
         'source_id',
         'occurred_at',

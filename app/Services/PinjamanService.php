@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Pinjaman;
 use App\Models\PinjamanAngsuran;
+use App\Models\PinjamanAngsuranPembayaran;
 use App\Models\Piutang;
 use App\Models\User;
 use App\Services\Angsuran\JadwalAngsuran;
@@ -25,6 +26,7 @@ class PinjamanService
     public function __construct(
         private readonly MesinAngsuran $mesin,
         private readonly SimpananService $simpanan,
+        private readonly KasService $kas,
     ) {
     }
 
@@ -225,6 +227,13 @@ class PinjamanService
                 return $pinjaman;
             }
 
+            // Pinjaman dicatat bruto: pokok keluar penuh, administrasi dan
+            // simpanan sukarela masuk sebagai penerimaan (sesuai template kas).
+            $this->kas->catat('keluar', (float) $pinjaman->pokok, 'pinjaman', $pinjaman->id, 'Pencairan '.$pinjaman->nomor(), $tanggal, 'simpan_pinjam', 'pinjaman');
+            if ((float) $pinjaman->administrasi_pendapatan > 0) {
+                $this->kas->catat('masuk', (float) $pinjaman->administrasi_pendapatan, 'administrasi_pinjaman', $pinjaman->id, 'Administrasi '.$pinjaman->nomor(), $tanggal, 'simpan_pinjam', 'administrasi_pinjaman');
+            }
+
             foreach ($hasil['kompensasi'] as $k) {
                 $this->tutupDenganPelunasan($k['pinjaman'], $k['rincian'], $oleh, $pinjaman->id);
             }
@@ -261,7 +270,9 @@ class PinjamanService
                     $oleh,
                     'pinjaman',
                     $pinjaman->id,
+                    false,
                 );
+                $this->kas->catat('masuk', (float) $hasil['administrasi_sukarela'], 'simpanan_sukarela', $pinjaman->id, 'Bagian administrasi pinjaman '.$pinjaman->nomor(), $tanggal, 'simpan_pinjam', 'simpanan_sukarela');
             }
 
             return $pinjaman->load('angsuran');
@@ -293,19 +304,85 @@ class PinjamanService
                 ]);
             }
 
-            $berikutnya->update(['status' => 'lunas', 'dibayar_pada' => now(), 'dibayar_oleh' => $oleh?->user_id]);
+            $this->catatPembayaran($angsuran, $angsuran->total(), 'tunai', now(), null, $oleh);
 
-            Piutang::where('source_type', 'pinjaman')
-                ->where('source_id', $berikutnya->id)
-                ->where('status', 'belum_lunas')
-                ->update(['status' => 'lunas', 'settled_at' => now(), 'settled_by' => $oleh?->user_id]);
+            return $pinjaman->fresh('angsuran');
+        });
+    }
+
+    /**
+     * Catat penerimaan aktual untuk satu angsuran. Pembayaran sebagian boleh,
+     * dan angsuran baru lunas bila akumulasi penerimaan menutup totalnya.
+     */
+    public function catatPembayaran(
+        PinjamanAngsuran $angsuran,
+        float $jumlah,
+        string $sumber = 'tunai',
+        ?CarbonInterface $dibayarPada = null,
+        ?string $catatan = null,
+        ?User $oleh = null,
+    ): Pinjaman {
+        if ($jumlah <= 0) {
+            throw ValidationException::withMessages(['jumlah' => 'Jumlah pembayaran harus lebih dari nol.']);
+        }
+
+        return DB::transaction(function () use ($angsuran, $jumlah, $sumber, $dibayarPada, $catatan, $oleh) {
+            $pinjaman = Pinjaman::whereKey($angsuran->pinjaman_id)->lockForUpdate()->firstOrFail();
+            $angsuran = PinjamanAngsuran::whereKey($angsuran->id)->lockForUpdate()->firstOrFail();
+
+            if ($pinjaman->status !== 'aktif') {
+                throw ValidationException::withMessages(['angsuran' => 'Pinjaman ini sudah tidak aktif.']);
+            }
+
+            $sudah = $angsuran->totalDibayar();
+            $sisa = round($angsuran->total() - $sudah, 2);
+
+            if ($sisa <= 0) {
+                throw ValidationException::withMessages(['angsuran' => 'Angsuran ini sudah dibayar.']);
+            }
+
+            if ($jumlah > $sisa + 0.01) {
+                throw ValidationException::withMessages(['jumlah' => 'Pembayaran melebihi sisa angsuran.']);
+            }
+
+            $tanggal = $dibayarPada ? Carbon::instance($dibayarPada) : now();
+            $jumlah = round(min($jumlah, $sisa), 2);
+
+            PinjamanAngsuranPembayaran::create([
+                'pinjaman_angsuran_id' => $angsuran->id,
+                'jumlah' => $jumlah,
+                'dibayar_pada' => $tanggal,
+                'sumber' => $sumber,
+                'catatan' => $catatan,
+                'created_by' => $oleh?->user_id,
+            ]);
+
+            $total = $angsuran->total();
+            $pokokBagian = $total > 0 ? round($jumlah * $angsuran->pokok / $total, 2) : 0.0;
+            $bungaBagian = round($jumlah - $pokokBagian, 2);
+
+            if ($pokokBagian > 0) {
+                $this->kas->catat('masuk', $pokokBagian, 'angsuran_pokok', $angsuran->id, $catatan, $tanggal, 'simpan_pinjam', 'angsuran_pokok');
+            }
+            if ($bungaBagian > 0) {
+                $this->kas->catat('masuk', $bungaBagian, 'bunga_pinjaman', $angsuran->id, $catatan, $tanggal, 'simpan_pinjam', 'bunga_pinjaman');
+            }
+
+            if ($angsuran->totalDibayar() + 0.001 >= $total) {
+                $angsuran->update(['status' => 'lunas', 'dibayar_pada' => $tanggal, 'dibayar_oleh' => $oleh?->user_id]);
+
+                Piutang::where('source_type', 'pinjaman')
+                    ->where('source_id', $angsuran->id)
+                    ->where('status', 'belum_lunas')
+                    ->update(['status' => 'lunas', 'settled_at' => $tanggal, 'settled_by' => $oleh?->user_id]);
+            }
 
             if (! $pinjaman->angsuran()->where('status', 'belum_lunas')->exists()) {
                 $pinjaman->update([
                     'status' => 'lunas',
                     'pelunasan_pokok' => $pinjaman->angsuran()->sum('pokok'),
                     'pelunasan_bunga' => $pinjaman->angsuran()->sum('bunga'),
-                    'dilunasi_pada' => now(),
+                    'dilunasi_pada' => $tanggal,
                 ]);
             }
 
@@ -406,6 +483,13 @@ class PinjamanService
 
         $terbayar = $pinjaman->angsuran()->where('status', 'lunas')->get();
 
+        if ($rincian->sisaPokok > 0 || $rincian->bungaDitagih > 0) {
+            $this->kas->catat('masuk', round($rincian->sisaPokok, 2), 'pelunasan_pokok', $pinjaman->id, 'Pelunasan '.$pinjaman->nomor(), now(), 'simpan_pinjam', 'pelunasan_pokok');
+            if ($rincian->bungaDitagih > 0) {
+                $this->kas->catat('masuk', round($rincian->bungaDitagih, 2), 'bunga_pelunasan', $pinjaman->id, 'Pelunasan '.$pinjaman->nomor(), now(), 'simpan_pinjam', 'bunga_pelunasan');
+            }
+        }
+
         $pinjaman->update([
             'status' => 'lunas',
             'pelunasan_pokok' => round((float) $terbayar->sum('pokok') + $rincian->sisaPokok, 2),
@@ -413,6 +497,76 @@ class PinjamanService
             'dilunasi_pada' => now(),
             'dikompensasi_oleh' => $dikompensasiOleh,
         ]);
+    }
+
+
+    /**
+     * Impor saldo awal pinjaman dari rekap klien. Tidak membuat kas: angsuran
+     * sebelum angsuran_ke ditandai lunas, sisanya menjadi jadwal berjalan.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return array{created:int,skipped:int,errors:array<int,string>}
+     */
+    public function importSaldoAwal(array $rows, ?User $oleh = null): array
+    {
+        $created = 0;
+        $skipped = 0;
+        $errors = [];
+
+        foreach ($rows as $i => $row) {
+            $nomor = trim((string) ($row['nomor_anggota'] ?? ''));
+            $anggota = User::where('nomor_anggota', ltrim($nomor, ' 0'))->orWhere('nomor_anggota', $nomor)->first();
+            $pokok = (float) ($row['pokok'] ?? 0);
+            $tenor = (int) ($row['tenor'] ?? 0);
+            $angsuranKe = max(1, (int) ($row['angsuran_ke'] ?? 1));
+
+            if (! $anggota || $pokok <= 0 || $tenor <= 0) {
+                $errors[] = 'Baris '.($i + 2).': anggota/pokok/tenor tidak valid.';
+                $skipped++;
+
+                continue;
+            }
+
+            $bunga = (float) ($row['bunga_persen'] ?? config('simpan_pinjam.bunga_persen'));
+            $mulai = ! empty($row['tanggal_mulai']) ? Carbon::parse($row['tanggal_mulai']) : now()->startOfMonth();
+            $jadwal = $this->mesin->jadwal($pokok, $bunga, $tenor, 0, $mulai, MesinAngsuran::FLAT);
+
+            $pinjaman = Pinjaman::create([
+                'user_id' => $anggota->user_id,
+                'pokok' => $pokok,
+                'tenor' => $tenor,
+                'bunga_persen' => $bunga,
+                'metode_bunga' => MesinAngsuran::FLAT,
+                'bulan_bunga_minimum' => (int) config('simpan_pinjam.bulan_bunga_minimum'),
+                'administrasi' => 0,
+                'administrasi_pendapatan' => 0,
+                'administrasi_sukarela' => 0,
+                'kompensasi' => 0,
+                'dana_diterima' => $pokok,
+                'metode_bayar' => $row['metode_bayar'] ?? 'potong_gaji',
+                'tanggal_pengajuan' => $mulai->copy()->subMonthNoOverflow()->toDateString(),
+                'tanggal_mulai' => $mulai->toDateString(),
+                'status' => 'aktif',
+                'dibuat_oleh' => $oleh?->user_id,
+            ]);
+
+            foreach ($jadwal->baris as $baris) {
+                $status = $baris->bulanKe < $angsuranKe ? 'lunas' : 'belum_lunas';
+                $pinjaman->angsuran()->create([
+                    'bulan_ke' => $baris->bulanKe,
+                    'jatuh_tempo' => $baris->jatuhTempo->toDateString(),
+                    'pokok' => $baris->pokok,
+                    'bunga' => $baris->bunga,
+                    'sisa_pokok' => $baris->sisaPokok,
+                    'sisa_bunga' => $baris->sisaBunga,
+                    'status' => $status,
+                ]);
+            }
+
+            $created++;
+        }
+
+        return ['created' => $created, 'skipped' => $skipped, 'errors' => $errors];
     }
 
     private function rupiah(float $nilai): string

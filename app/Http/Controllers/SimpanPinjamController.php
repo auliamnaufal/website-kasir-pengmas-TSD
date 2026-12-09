@@ -96,6 +96,31 @@ class SimpanPinjamController extends Controller
         return redirect()->route('simpan-pinjam.show', $pinjaman)->with('success', $pesan);
     }
 
+    public function terimaAngsuran(PinjamanAngsuran $angsuran, Request $request)
+    {
+        $data = $request->validate([
+            'jumlah' => ['required', 'numeric', 'min:1'],
+            'sumber' => ['required', 'in:tunai,transfer,potong_gaji,potong_aktivitas'],
+            'paid_at' => ['nullable', 'date'],
+            'catatan' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        try {
+            $pinjaman = $this->pinjamanService->catatPembayaran(
+                $angsuran,
+                (float) $data['jumlah'],
+                $data['sumber'],
+                isset($data['paid_at']) ? \Carbon\Carbon::parse($data['paid_at']) : now(),
+                $data['catatan'] ?? null,
+                $request->user(),
+            );
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return back()->withErrors($e->errors());
+        }
+
+        return redirect()->route('simpan-pinjam.show', $pinjaman)->with('success', 'Penerimaan angsuran dicatat.');
+    }
+
     public function lunasi(Pinjaman $pinjaman, Request $request)
     {
         $rincian = $this->pinjamanService->lunasiDipercepat($pinjaman, $request->user());

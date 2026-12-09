@@ -13,6 +13,12 @@ class User extends Authenticatable
 
     public const ROLES = ['admin', 'kasir', 'anggota'];
 
+    public const KELOMPOK_PENAGIHAN = [
+        'pegawai_pdam' => 'Pegawai PDAM',
+        'capeg_pdam' => 'Capeg PDAM',
+        'karyawan_koperasi' => 'Karyawan Koperasi',
+    ];
+
     protected $table = 'users';
 
     protected $primaryKey = 'user_id';
@@ -26,6 +32,7 @@ class User extends Authenticatable
         'role',
         'jabatan',
         'bagian_id',
+        'kelompok_penagihan',
         'is_active',
         'must_change_password',
         'created_by',

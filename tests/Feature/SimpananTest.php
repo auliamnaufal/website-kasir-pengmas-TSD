@@ -74,7 +74,7 @@ class SimpananTest extends TestCase
         $service->generateWajib('2026-02');
         $service->setorSukarela($staff, 50000, now());
 
-        $this->assertSame(['wajib' => 200000.0, 'sukarela' => 50000.0, 'total' => 250000.0], $service->saldo($staff));
+        $this->assertSame(['pokok' => 0.0, 'wajib' => 200000.0, 'sukarela' => 50000.0, 'total' => 250000.0], $service->saldo($staff));
     }
 
     public function test_admin_mencatat_simpanan_lewat_halaman(): void

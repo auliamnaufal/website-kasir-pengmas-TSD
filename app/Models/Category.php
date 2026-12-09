@@ -13,6 +13,7 @@ class Category extends Model
 
     protected $fillable = [
         'category_name',
+        'jenis_piutang',
     ];
 
     // A category can have many products

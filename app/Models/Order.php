@@ -14,10 +14,15 @@ class Order extends Model
 
     public $incrementing = true;
 
+    protected $casts = [
+        'order_date' => 'datetime',
+    ];
+
     protected $fillable = [
         'user_id',
         'pembeli_user_id',
         'peminta_user_id',
+        'peruntukan',
         'diminta_oleh',
         'order_date',
         'created_by',

@@ -41,6 +41,7 @@ class KaryawanController extends Controller
             'role' => ['nullable', Rule::in(User::ROLES)],
             'jabatan' => 'nullable|string|exists:jabatan_configs,jabatan',
             'bagian_id' => 'nullable|exists:bagian,id',
+            'kelompok_penagihan' => ['nullable', Rule::in(array_keys(User::KELOMPOK_PENAGIHAN))],
             'is_active' => 'nullable|boolean',
         ], [
             'jabatan.exists' => 'Jabatan tidak terdaftar di konfigurasi jabatan.',
@@ -57,6 +58,7 @@ class KaryawanController extends Controller
             'role' => $role,
             'jabatan' => $validated['jabatan'] ?? null,
             'bagian_id' => $validated['bagian_id'] ?? null,
+            'kelompok_penagihan' => $validated['kelompok_penagihan'] ?? 'pegawai_pdam',
             'password' => $temporary === null ? null : Hash::make($temporary),
             'is_active' => $request->boolean('is_active', true),
             'must_change_password' => $temporary !== null,
@@ -82,6 +84,7 @@ class KaryawanController extends Controller
             'role' => ['required', Rule::in(User::ROLES)],
             'jabatan' => 'nullable|string|exists:jabatan_configs,jabatan',
             'bagian_id' => 'nullable|exists:bagian,id',
+            'kelompok_penagihan' => ['nullable', Rule::in(array_keys(User::KELOMPOK_PENAGIHAN))],
             'is_active' => 'nullable|boolean',
         ], [
             'jabatan.exists' => 'Jabatan tidak terdaftar di konfigurasi jabatan.',
@@ -112,6 +115,7 @@ class KaryawanController extends Controller
             'role' => $validated['role'],
             'jabatan' => $validated['jabatan'] ?? null,
             'bagian_id' => $validated['bagian_id'] ?? null,
+            'kelompok_penagihan' => $validated['kelompok_penagihan'] ?? 'pegawai_pdam',
             'is_active' => $request->boolean('is_active'),
         ];
 
@@ -187,7 +191,7 @@ class KaryawanController extends Controller
     {
         return $audit->redact($user->only([
             'nomor_anggota', 'name', 'email', 'phone', 'role',
-            'jabatan', 'bagian_id', 'is_active', 'must_change_password',
+            'jabatan', 'bagian_id', 'kelompok_penagihan', 'is_active', 'must_change_password',
         ]));
     }
 }

@@ -76,6 +76,14 @@
                         </div>
 
                         <div class="form-group mb-3">
+                            <label class="form-label">Kelompok Penagihan</label>
+                            <select name="kelompok_penagihan" class="form-control">
+                                @foreach(\App\Models\User::KELOMPOK_PENAGIHAN as $k => $v)
+                                    <option value="{{ $k }}" @selected(old('kelompok_penagihan', 'pegawai_pdam') === $k)>{{ $v }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="form-group mb-3">
                             <label for="jabatan" class="form-label">Jabatan</label>
                             <select name="jabatan" class="form-control @error('jabatan') is-invalid @enderror" id="jabatan">
                                 <option value="">-</option>

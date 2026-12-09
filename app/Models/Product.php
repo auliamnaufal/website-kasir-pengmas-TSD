@@ -17,12 +17,15 @@ class Product extends Model
     protected $fillable = [
         'product_name',
         'category_id',
+        'jenis_permintaan',
+        'is_layanan',
         'quantity_in_stock',
         'gambar',
         'harga_beli',
         'harga_jual',
         'deskripsi',
         'kode_perkiraan',
+        'mata_anggaran_id',
         'is_active',
         'has_expiry',
         'expiry_warning_days',
@@ -32,6 +35,7 @@ class Product extends Model
     protected $casts = [
         'is_active' => 'boolean',
         'has_expiry' => 'boolean',
+        'is_layanan' => 'boolean',
     ];
 
     // Event saat produk sedang dibuat
@@ -95,6 +99,17 @@ class Product extends Model
     }
 
     
+
+    public const JENIS_PERMINTAAN = [
+        'fotocopy' => 'Fotocopy',
+        'konsumsi' => 'Barang Konsumsi',
+        'atk' => 'ATK/Materai/Prangko/dll',
+    ];
+
+    public function mataAnggaran()
+    {
+        return $this->belongsTo(MataAnggaran::class);
+    }
 
     // A product belongs to a category
     public function category()

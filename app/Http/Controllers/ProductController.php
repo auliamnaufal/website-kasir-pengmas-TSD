@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Category;
+use App\Models\MataAnggaran;
 use App\Models\Product;
 use App\Services\AuditLogger;
 use App\Services\StockService;
@@ -46,7 +47,9 @@ class ProductController extends Controller
 
         $categories = Category::with('products')->get();
 
-        return view('contents.produk', compact('products', 'categories', 'page', 'totalPages'));
+        $mataAnggaran = MataAnggaran::where('is_active', true)->orderBy('kode')->get();
+
+        return view('contents.produk', compact('products', 'categories', 'page', 'totalPages', 'mataAnggaran'));
     }
 
     // Fungsi untuk menyimpan produk baru
@@ -65,6 +68,9 @@ class ProductController extends Controller
             'gambar' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'deskripsi' => 'nullable|string',
             'kode_perkiraan' => 'nullable|string|max:255',
+            'jenis_permintaan' => ['nullable', 'in:fotocopy,konsumsi,atk'],
+            'is_layanan' => 'nullable|boolean',
+            'mata_anggaran_id' => 'nullable|exists:mata_anggaran,id',
         ]);
 
         // Cek apakah produk dengan nama yang sama sudah ada (case-insensitive)
@@ -78,7 +84,9 @@ class ProductController extends Controller
         $data = $request->only([
             'product_name', 'category_id', 'quantity_in_stock',
             'harga_beli', 'harga_jual', 'deskripsi', 'kode_perkiraan',
+            'jenis_permintaan', 'mata_anggaran_id',
         ]);
+        $data['is_layanan'] = $request->boolean('is_layanan');
         if ($request->hasFile('gambar')) {
             $imageName = time().'.'.$request->gambar->extension();
             $request->gambar->move(public_path('products'), $imageName);
@@ -120,6 +128,9 @@ class ProductController extends Controller
             'gambar' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'deskripsi' => 'nullable|string',
             'kode_perkiraan' => 'nullable|string|max:255',
+            'jenis_permintaan' => ['nullable', 'in:fotocopy,konsumsi,atk'],
+            'is_layanan' => 'nullable|boolean',
+            'mata_anggaran_id' => 'nullable|exists:mata_anggaran,id',
         ]);
 
         // Temukan produk berdasarkan ID
@@ -137,7 +148,9 @@ class ProductController extends Controller
         // tidak pernah datang dari form ini.
         $data = $request->only([
             'product_name', 'category_id', 'harga_beli', 'harga_jual', 'deskripsi', 'kode_perkiraan',
+            'jenis_permintaan', 'mata_anggaran_id',
         ]);
+        $data['is_layanan'] = $request->boolean('is_layanan');
 
         // Master produk dan harga hanya boleh diubah Admin; Kasir hanya
         // menerima/menghapus stok lewat aksi terpisah.
@@ -197,10 +210,12 @@ class ProductController extends Controller
     {
         $request->validate([
             'category_name' => 'required|string|max:255',
+            'jenis_piutang' => ['nullable', 'in:pertokoan,konsinyasi,perkopian'],
         ]);
 
         Category::create([
             'category_name' => $request->category_name,
+            'jenis_piutang' => $request->input('jenis_piutang', 'pertokoan'),
         ]);
 
         return redirect()->route('products.index')->with('success', 'Kategori berhasil ditambahkan.');

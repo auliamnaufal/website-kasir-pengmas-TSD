@@ -11,6 +11,7 @@ class Simpanan extends Model
     protected $fillable = [
         'user_id',
         'jenis',
+        'arah',
         'jumlah',
         'tanggal',
         'periode',
@@ -22,6 +23,7 @@ class Simpanan extends Model
 
     protected $casts = [
         'tanggal' => 'date',
+        'jumlah' => 'float',
     ];
 
     public function user()

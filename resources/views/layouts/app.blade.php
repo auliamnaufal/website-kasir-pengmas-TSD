@@ -53,6 +53,7 @@
             color: #1f1f1f;
         }
     </style>
+    @yield('styles')
 </head>
 
 <body>
@@ -147,6 +148,12 @@
                     </li>
                     @endif
 
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ route('laporan.index') }}">
+                            <i class="icon-columns menu-icon mdi mdi-file-chart"></i>
+                            <span class="menu-title">Laporan</span>
+                        </a>
+                    </li>
                     @if(Auth::user()->role === 'admin')
                     <li class="nav-item">
                         <a class="nav-link" href="{{ route('karyawan.index') }}">
@@ -191,6 +198,18 @@
                         <a class="nav-link" href="{{ route('jabatan-config.index') }}">
                             <i class="icon-columns menu-icon mdi mdi-cog"></i>
                             <span class="menu-title">Konfigurasi Jabatan</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ route('kas.index') }}">
+                            <i class="icon-columns menu-icon mdi mdi-cash"></i>
+                            <span class="menu-title">Kas Simpan Pinjam</span>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ route('pengaturan.index') }}">
+                            <i class="icon-columns menu-icon mdi mdi-cog-outline"></i>
+                            <span class="menu-title">Pengaturan Laporan</span>
                         </a>
                     </li>
                     <li class="nav-item">

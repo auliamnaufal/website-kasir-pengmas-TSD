@@ -9,6 +9,9 @@ use App\Http\Controllers\JabatanConfigController;
 use App\Http\Controllers\KaryawanController;
 use App\Http\Controllers\KasirController;
 use App\Http\Controllers\KreditController;
+use App\Http\Controllers\LaporanController;
+use App\Http\Controllers\KasController;
+use App\Http\Controllers\PengaturanController;
 use App\Http\Controllers\PasswordController;
 use App\Http\Controllers\PersediaanController;
 use App\Http\Controllers\PiutangController;
@@ -64,6 +67,9 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         // Reports: Kasir only sees their own totals; Admin sees the whole store.
         Route::prefix('admin')->group(function () {
             Route::get('/', [DashboardController::class, 'index'])->name('admin.dashboard');
+            Route::get('/laporan', [LaporanController::class, 'index'])->name('laporan.index');
+            Route::get('/laporan/{report}/export', [LaporanController::class, 'export'])->whereIn('report', array_keys(LaporanController::REPORTS))->name('laporan.export');
+            Route::get('/laporan/{report}', [LaporanController::class, 'show'])->whereIn('report', array_keys(LaporanController::REPORTS))->name('laporan.show');
             Route::get('/laporan-bulanan', [DashboardController::class, 'monthlyReport'])->name('admin.monthlyreport');
             Route::get('/laporan-harian/export', [DashboardController::class, 'exportHarian'])->name('admin.dashboard.export');
             Route::get('/laporan-bulanan/export', [DashboardController::class, 'exportBulanan'])->name('admin.monthlyreport.export');
@@ -125,6 +131,20 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
 
         Route::get('/audit', [AuditLogController::class, 'index'])->name('audit.index');
 
+        Route::get('/pengaturan', [PengaturanController::class, 'index'])->name('pengaturan.index');
+        Route::put('/pengaturan', [PengaturanController::class, 'update'])->name('pengaturan.update');
+        Route::post('/pengaturan/mata-anggaran', [PengaturanController::class, 'storeAnggaran'])->name('pengaturan.mata-anggaran.store');
+        Route::put('/pengaturan/mata-anggaran/{mataAnggaran}', [PengaturanController::class, 'updateAnggaran'])->name('pengaturan.mata-anggaran.update');
+
+        Route::get('/kas', [KasController::class, 'index'])->name('kas.index');
+        Route::post('/kas/pengeluaran', [KasController::class, 'storePengeluaran'])->name('kas.pengeluaran');
+        Route::post('/kas/penerimaan', [KasController::class, 'storePenerimaan'])->name('kas.penerimaan');
+        Route::post('/kas/saldo', [KasController::class, 'storeSaldo'])->name('kas.saldo');
+        Route::post('/kas/impor-historis', [KasController::class, 'importHistorik'])->name('kas.impor-historis');
+        Route::post('/kas/impor-pinjaman', [KasController::class, 'importSaldoPinjaman'])->name('kas.impor-pinjaman');
+        Route::post('/kas/{kas}/balik', [KasController::class, 'reverse'])->whereNumber('kas')->name('kas.balik');
+        Route::post('/kas/fisik', [KasController::class, 'storeFisik'])->name('kas.fisik');
+
         Route::get('/import', [ImportController::class, 'index'])->name('import.index');
         Route::get('/import/template/{type}', [ImportController::class, 'template'])->name('import.template');
         Route::post('/import/anggota', [ImportController::class, 'employees'])->name('import.anggota');
@@ -152,6 +172,7 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         Route::post('/simpan-pinjam/{pinjaman}/pelunasan', [SimpanPinjamController::class, 'lunasi'])->whereNumber('pinjaman')->name('simpan-pinjam.lunasi');
         Route::get('/simpan-pinjam/{pinjaman}/invoice', [SimpanPinjamController::class, 'invoice'])->whereNumber('pinjaman')->name('simpan-pinjam.invoice');
         Route::post('/simpan-pinjam/angsuran/{angsuran}/bayar', [SimpanPinjamController::class, 'bayarAngsuran'])->name('simpan-pinjam.bayar-angsuran');
+        Route::post('/simpan-pinjam/angsuran/{angsuran}/terima', [SimpanPinjamController::class, 'terimaAngsuran'])->name('simpan-pinjam.terima-angsuran');
 
         // Unit Kredit Pertokoan (P3 / issue #2)
         Route::get('/kredit', [KreditController::class, 'index'])->name('kredit.index');
@@ -165,5 +186,7 @@ Route::middleware(['auth', 'password.changed'])->group(function () {
         Route::get('/simpanan', [SimpananController::class, 'index'])->name('simpanan.index');
         Route::post('/simpanan/wajib', [SimpananController::class, 'generateWajib'])->name('simpanan.generate-wajib');
         Route::post('/simpanan/sukarela', [SimpananController::class, 'storeSukarela'])->name('simpanan.sukarela');
+        Route::post('/simpanan/pokok', [SimpananController::class, 'storePokok'])->name('simpanan.pokok');
+        Route::post('/simpanan/pokok/tarik', [SimpananController::class, 'tarikPokok'])->name('simpanan.tarik-pokok');
     });
 });

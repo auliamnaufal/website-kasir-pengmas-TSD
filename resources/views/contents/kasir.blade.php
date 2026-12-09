@@ -158,6 +158,11 @@
                                     </option>
                                 @endforeach
                             </select>
+                            <select id="peruntukan-select" class="form-select mt-1" style="display: none;">
+                                <option value="konsumsi">Konsumsi</option>
+                                <option value="rapat">Rapat</option>
+                                <option value="tamu">Tamu</option>
+                            </select>
                         </div>
                         <small class="text-muted" id="pegawai-sisa">Periode potong gaji: {{ $periode }}</small>
                     </div>
@@ -172,6 +177,165 @@
         </div>
     </div>
 
+    <!-- Struk design (shared by modal preview and print window) -->
+    <style id="struk-style">
+        .struk {
+            --ink: #111827;
+            --muted: #6b7280;
+            --line: #d7dbe0;
+            --brand: #4B49AC;
+            --accent: #248AFD;
+            --gold: #FFC100;
+            width: 72mm;
+            margin: 0 auto;
+            padding: 4mm 3mm;
+            background: #fff;
+            color: var(--ink);
+            font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+            font-size: 10.5px;
+            line-height: 1.45;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .struk * { box-sizing: border-box; }
+
+        .struk .brand { text-align: center; }
+
+        .struk .brand .brand-mark {
+            display: flex;
+            justify-content: center;
+            color: var(--brand);
+            margin-bottom: .6mm;
+        }
+
+        .struk .brand .name {
+            font-size: 14px;
+            font-weight: 800;
+            letter-spacing: .07em;
+            text-transform: uppercase;
+            color: var(--brand);
+        }
+
+        .struk .brand .sub {
+            font-size: 9px;
+            color: var(--muted);
+            letter-spacing: .03em;
+        }
+
+        .struk .flag { display: flex; height: 3px; margin: 2mm 0 1.6mm; }
+        .struk .flag i { flex: 1; }
+        .struk .flag i:nth-child(1) { background: var(--brand); }
+        .struk .flag i:nth-child(2) { background: var(--accent); flex: .5; }
+        .struk .flag i:nth-child(3) { background: var(--gold); flex: .35; }
+
+        .struk .doc {
+            text-align: center;
+            font-size: 8.5px;
+            font-weight: 700;
+            letter-spacing: .24em;
+            text-transform: uppercase;
+            color: var(--muted);
+        }
+
+        .struk dl.meta {
+            margin: 1.5mm 0 0;
+            display: grid;
+            grid-template-columns: auto 1fr;
+            gap: .3mm 2mm;
+            font-size: 10px;
+        }
+
+        .struk dl.meta dt { color: var(--muted); font-weight: 400; }
+        .struk dl.meta dd { margin: 0; text-align: right; font-weight: 600; }
+
+        .struk hr { border: 0; border-top: 1px dashed var(--line); margin: 2mm 0; }
+
+        .struk table { width: 100%; border-collapse: collapse; }
+        .struk thead th {
+            font-size: 8px;
+            font-weight: 700;
+            letter-spacing: .12em;
+            text-transform: uppercase;
+            color: var(--muted);
+            text-align: left;
+            padding-bottom: 1.2mm;
+        }
+        .struk thead th.num, .struk td.num { text-align: right; }
+        .struk tbody td { padding: 1.1mm 0; vertical-align: top; }
+        .struk tbody tr + tr td { border-top: 1px dotted var(--line); }
+        .struk .item { font-weight: 600; }
+        .struk .calc { color: var(--muted); font-size: 9.5px; }
+
+        .struk .total {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            border-top: 2px solid var(--ink);
+            padding-top: 1.4mm;
+            margin-top: .4mm;
+            font-size: 14px;
+            font-weight: 800;
+            letter-spacing: .02em;
+        }
+
+        .struk .line {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 3mm;
+            font-size: 10px;
+            margin-top: .8mm;
+        }
+        .struk .line span:first-child { color: var(--muted); }
+
+        .struk .badge {
+            display: inline-block;
+            padding: .2mm 1.8mm;
+            border-radius: 1.5mm;
+            background: var(--brand);
+            color: #fff;
+            font-size: 8.5px;
+            font-weight: 700;
+            letter-spacing: .08em;
+            text-transform: uppercase;
+        }
+
+        .struk .foot { text-align: center; margin-top: 2.4mm; }
+        .struk .foot .thanks { font-weight: 700; font-size: 10px; }
+        .struk .foot .note { font-size: 8.5px; color: var(--muted); }
+
+        .struk .barcode {
+            margin-top: 2mm;
+            padding-top: 1.5mm;
+            border-top: 1px solid var(--line);
+            text-align: center;
+        }
+        .struk .barcode img { width: 100%; max-height: 14mm; object-fit: contain; }
+
+        @media print {
+            html, body { margin: 0; padding: 0; background: #fff; }
+
+            body { width: 72mm; margin: 0; }
+
+            .struk {
+                width: 72mm;
+                padding: 2mm 2mm 3mm;
+                print-color-adjust: exact;
+                -webkit-print-color-adjust: exact;
+            }
+
+            .struk .flag i { background: none !important; border-top: 3px solid #000; }
+
+            .struk .badge {
+                background: none;
+                color: #000;
+                border: 1px solid #000;
+            }
+
+            .struk .barcode img { width: 56mm; height: auto; }
+        }
+    </style>
+
     <!-- Modal for Receipt -->
     <div class="modal fade" id="receiptModal" tabindex="-1" aria-labelledby="receiptModalLabel" aria-hidden="true">
         <div class="modal-dialog">
@@ -183,33 +347,68 @@
                 </div>
                 <!-- Body -->
                 <div class="modal-body" id="printable-receipt">
-                    <div class="text-center">
-                        <h2 class="font-weight-bold">My Store Name</h2>
-                        <p>123 Example St, City, Country</p>
-                        <p>{{ \Carbon\Carbon::now()->format('l, d F Y H:i:s') }}</p>
-                    </div>
-                    <hr>
-                    <div>
-                        <h5 class="font-weight-bold">Order Details:</h5>
-                        <div class="table-container-scrollable">
-                            <table id="receiptTable" class="table">
-                                <thead>
-                                    <tr>
-                                        <th>Nama Barang</th>
-                                        <th>Total</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="receiptDetails">
-                                </tbody>
-                            </table>
+                    <div class="struk">
+                        <div class="brand">
+                            <div class="brand-mark">
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M4 8h16l-1.2 11.2a2 2 0 0 1-2 1.8H7.2a2 2 0 0 1-2-1.8L4 8Z"></path>
+                                    <path d="M9 8V6a3 3 0 0 1 6 0v2"></path>
+                                    <path d="m9.4 13.8 1.9 1.9 3.5-3.7"></path>
+                                </svg>
+                            </div>
+                            <div class="name">Kasir UMKM TSD</div>
+                            <div class="sub">kasir.kopkartirtasuci.com</div>
                         </div>
-                    </div>
-                    <hr>
-                    <div>
-                        <h4 class="font-weight-bold text-end">Total Pembayaran: <span id="receiptTotal"></span></h5>
-                        <h5 class="text-end">Metode Pembayaran: <span id="receiptPaymentMethod"></span></h5>
-                        <h6 class="text-end">Kasir: <span id="receiptKasir"></span></h6>
-                        <h6 class="text-end" id="receiptPegawaiRow" style="display: none;">Pembeli/Pemilik: <span id="receiptPegawai"></span><span id="receiptDiminta"></span></h6>
+
+                        <div class="flag"><i></i><i></i><i></i></div>
+                        <div class="doc">Struk Pembayaran</div>
+
+                        <dl class="meta">
+                            <dt>No. transaksi</dt>
+                            <dd id="receiptOrderId">-</dd>
+                            <dt>Tanggal</dt>
+                            <dd id="receiptOrderDate">-</dd>
+                            <dt>Kasir</dt>
+                            <dd id="receiptKasir">-</dd>
+                        </dl>
+
+                        <hr>
+
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Item</th>
+                                    <th class="num">Subtotal</th>
+                                </tr>
+                            </thead>
+                            <tbody id="receiptDetails"></tbody>
+                        </table>
+
+                        <hr>
+
+                        <div class="total">
+                            <span>TOTAL</span>
+                            <span id="receiptTotal">Rp 0</span>
+                        </div>
+
+                        <div class="line">
+                            <span>Metode bayar</span>
+                            <span class="badge" id="receiptPaymentMethod">-</span>
+                        </div>
+
+                        <div class="line" id="receiptPegawaiRow" style="display: none;">
+                            <span id="receiptPegawaiLabel">Pembeli/Pemilik</span>
+                            <span id="receiptPegawai">-</span>
+                        </div>
+
+                        <div class="foot">
+                            <div class="thanks">Terima kasih</div>
+                            <div class="note">Struk ini bukti pembayaran yang sah.</div>
+                        </div>
+
+                        <div class="barcode" id="receiptBarcodeWrap" style="display: none;">
+                            <img id="receiptBarcode" src="" alt="Barcode transaksi">
+                        </div>
                     </div>
                 </div>
                 <!-- Footer -->
@@ -309,6 +508,7 @@
         const bagianSelect = document.getElementById('bagian-select');
         const ownerTypeSelect = document.getElementById('owner-type');
         const pemintaSelect = document.getElementById('peminta-select');
+        const peruntukanSelect = document.getElementById('peruntukan-select');
         const pegawaiSisa = document.getElementById('pegawai-sisa');
         const periodeLabel = 'Periode potong gaji: {{ $periode }}';
         const semuaPeminta = Array.from(pemintaSelect.querySelectorAll('option[data-bagian]')).map(option => ({
@@ -356,6 +556,7 @@
             pegawaiSelect.style.display = bagian ? 'none' : '';
             bagianSelect.style.display = bagian ? '' : 'none';
             pemintaSelect.style.display = bagian ? '' : 'none';
+            peruntukanSelect.style.display = bagian ? '' : 'none';
             pegawaiSisa.textContent = potongGaji ? periodeLabel : 'Pembeli boleh dikosongkan untuk pembeli umum.';
         }
 
@@ -439,10 +640,19 @@
         let products = [];
         let paymentMethod = '';
 
+        function paymentBadgeLabel(method) {
+            switch (method) {
+                case 'cash': return 'Tunai';
+                case 'qris': return 'QRIS';
+                case 'potong_gaji': return 'Potong Gaji';
+                default: return method || '-';
+            }
+        }
+
         // Event listener untuk tombol Proses Pembayaran
         document.querySelector('.btn-success').addEventListener('click', function() {
             paymentMethod = document.getElementById('paymentDropdown').textContent.trim();
-            document.getElementById('receiptPaymentMethod').textContent = paymentMethod;
+            document.getElementById('receiptPaymentMethod').textContent = paymentMethod.replace('Pembayaran ', '');
 
             // Perbarui total pembayaran di modal
             let totalPayment = document.getElementById('total-payment').textContent;
@@ -451,7 +661,8 @@
             const potongGaji = isPotongGaji();
             document.getElementById('receiptPegawaiRow').style.display = 'none';
             document.getElementById('receiptPegawai').textContent = '';
-            document.getElementById('receiptDiminta').textContent = '';
+            document.getElementById('receiptBarcodeWrap').style.display = 'none';
+            document.getElementById('receiptBarcode').src = '';
 
             let tableRows = document.querySelectorAll('#cashierTable tbody tr');
             products = [];
@@ -482,6 +693,7 @@
                             bagian_id: potongGaji && isBagianOwner() ? parseInt(bagianSelect.value) : null,
                             pembeli_user_id: !potongGaji && pembeliSelect.value !== '' ? parseInt(pembeliSelect.value) : null,
                             peminta_user_id: potongGaji && isBagianOwner() ? parseInt(pemintaSelect.value) : null,
+                            peruntukan: potongGaji && isBagianOwner() ? document.getElementById('peruntukan-select').value : null,
                             products: products
                         })
                     })
@@ -501,32 +713,47 @@
                         receiptDetails.innerHTML = ''; // Clear previous receipt details
 
                         const receipt = data.receipt;
+                        document.getElementById('receiptOrderId').textContent = receipt.order_id ?? '-';
+                        document.getElementById('receiptOrderDate').textContent = receipt.order_date || '-';
                         document.getElementById('receiptKasir').textContent = receipt.kasir || '-';
+                        document.getElementById('receiptTotal').textContent =
+                            'Rp ' + parseInt(receipt.total_amount || 0).toLocaleString('id-ID');
+                        document.getElementById('receiptPaymentMethod').textContent =
+                            paymentBadgeLabel(receipt.payment_method);
+
                         const pembeliRow = document.getElementById('receiptPegawaiRow');
+                        const pembeliLabel = document.getElementById('receiptPegawaiLabel');
+                        pembeliRow.style.display = '';
                         if (receipt.owner_type === 'bagian') {
-                            pembeliRow.style.display = '';
-                            document.getElementById('receiptPegawai').textContent = receipt.owner_label || '';
-                            document.getElementById('receiptDiminta').textContent =
-                                receipt.peminta_label ? ' (diminta oleh ' + receipt.peminta_label + ')' : '';
+                            pembeliLabel.textContent = 'Diminta oleh';
+                            document.getElementById('receiptPegawai').textContent =
+                                (receipt.owner_label || '-') +
+                                (receipt.peminta_label ? ' (' + receipt.peminta_label + ')' : '');
                         } else if (receipt.owner_type === 'anggota') {
-                            pembeliRow.style.display = '';
-                            document.getElementById('receiptPegawai').textContent = receipt.pembeli_label || '';
+                            pembeliLabel.textContent = 'Pembeli/Pemilik';
+                            document.getElementById('receiptPegawai').textContent = receipt.pembeli_label || '-';
                         } else {
-                            pembeliRow.style.display = '';
+                            pembeliLabel.textContent = 'Pembeli/Pemilik';
                             document.getElementById('receiptPegawai').textContent = receipt.pembeli_label || 'Umum';
                         }
 
-                        data.receipt.order_details.forEach(item => {
+                        receipt.order_details.forEach(item => {
                             let row = `
                                 <tr>
                                     <td>
-                                        <div><strong>${escapeHtml(item.product_name)}</strong></div>
-                                        <div>${item.quantity} x Rp ${parseInt(item.unit_price).toLocaleString('id-ID')}</div>
+                                        <div class="item">${escapeHtml(item.product_name)}</div>
+                                        <div class="calc">${item.quantity} × Rp ${parseInt(item.unit_price).toLocaleString('id-ID')}</div>
                                     </td>
-                                    <td>Rp ${parseInt(item.total_price).toLocaleString('id-ID')}</td>
+                                    <td class="num">Rp ${parseInt(item.total_price).toLocaleString('id-ID')}</td>
                                 </tr>`;
                             receiptDetails.innerHTML += row;
                         });
+
+                        if (receipt.barcode_base64) {
+                            document.getElementById('receiptBarcode').src =
+                                'data:image/png;base64,' + receipt.barcode_base64;
+                            document.getElementById('receiptBarcodeWrap').style.display = '';
+                        }
 
                         // Show the receipt modal
                         var myModal = new bootstrap.Modal(document.getElementById('receiptModal'));
@@ -566,11 +793,12 @@
                                             data-id="${product.product_id}" 
                                             data-name="${escapeHtml(product.product_name)}" 
                                             data-price="${product.harga_jual}" 
-                                            data-quantity="${product.quantity_in_stock}">
+                                            data-quantity="${product.is_layanan ? 9999 : product.quantity_in_stock}"
+                                            data-service="${product.is_layanan ? 1 : 0}">
                                             <p class="mb-0"><strong>${escapeHtml(product.product_name)}</strong></p>
                                             <p class="mb-0">ID: ${product.product_id}</p>
                                             <p class="mb-0">Harga: Rp ${product.harga_jual}</p>
-                                            <p class="mb-0">Stok: ${product.quantity_in_stock}</p>
+                                            <p class="mb-0">${product.is_layanan ? 'Layanan' : 'Stok: ' + product.quantity_in_stock}</p>
                                         </div>`;
                                     searchResults.innerHTML += resultItem;
                                 });
@@ -606,7 +834,7 @@
                             if (data.length > 0) {
                                 let product = data[0];
 
-                                if (parseInt(product.quantity_in_stock) > 0) {
+                                if (product.is_layanan || parseInt(product.quantity_in_stock) > 0) {
                                     addProductToTable(product);
                                 } else {
                                     alert('Produk ini tidak tersedia (stok habis).');
@@ -689,7 +917,7 @@
                 let productPrice = selectedProduct.getAttribute('data-price');
                 let productStock = selectedProduct.getAttribute('data-quantity');
 
-                // Cek apakah stok produk lebih dari 0 sebelum menambahkan ke tabel
+                // Layanan tidak memiliki stok; stok 0 pada produk biasa berarti habis.
                 if (parseInt(productStock) <= 0) {
                     alert('Produk ini tidak tersedia (stok habis) dan tidak dapat ditambahkan ke tabel.');
                     return; // Keluar dari fungsi jika stok habis
@@ -780,77 +1008,42 @@
     });
 
     document.querySelector('.btn-struk').addEventListener('click', function () {
-        const receiptContent = document.getElementById('printable-receipt').outerHTML;
+        const struk = document.querySelector('#printable-receipt .struk').outerHTML;
+        const strukCss = document.getElementById('struk-style').textContent;
 
         // Open a new window or tab
         const printWindow = window.open('', '_blank');
 
-        // Write the receipt content into the new window
+        // The page must match the TM-T82X "Roll paper 80 x 200 mm" media exactly
+        // (printable 72 x 200 mm). A smaller CSS page makes the browser scale and
+        // centre the receipt and print headers/footers in the leftover space,
+        // which forces the driver to feed the whole 200 mm. With an exact match
+        // the area below the receipt stays blank and the driver trims it.
         printWindow.document.open();
-        printWindow.document.write(`
-            <html>
+        printWindow.document.write(`<!DOCTYPE html>
+            <html lang="id">
                 <head>
-                    <title>Receipt</title>
+                    <meta charset="utf-8">
+                    <title>Struk Pembayaran</title>
+                    <style>${strukCss}</style>
                     <style>
-                        body {
-                            font-family: Arial, sans-serif;
-                            margin: 20px;
-                        }
-                        .table {
-                            width: 100%;
-                            border-collapse: collapse;
-                            margin: 20px 0;
-                        }
-                        .table th, .table td {
-                            border: 1px solid #ddd;
-                            padding: 8px;
-                            text-align: left;
-                        }
-                        .text-center {
-                            text-align: center;
-                        }
-                        .text-end {
-                            text-align: right;
-                        }
-                        .font-weight-bold {
-                            font-weight: bold;
-                        }
-
-                        /* Ensure the content is wider when printing */
-                        @media print {
-                            body {
-                                font-size: 10px; /* Smaller font size */
-                                line-height: 1.2; /* Compact line height */
-                                margin: 5px; /* Maintain consistent margins */
-                            }
-                            #printable-receipt {
-                                font-size: 10px; /* Match the smaller font size */
-                                width: 99%; /* Ensure it fits nicely within the page width */
-                                margin: auto; /* Center the receipt content */
-                                border-bottom: 2px solid #000; 
-                                padding-bottom: 10px; 
-                            }
-                            .table {
-                                font-size: 10px; /* Smaller font for table content */
-                                border-collapse: collapse; /* Remove space between cells */
-                                width: 100%; /* Use full width for the table */
-                            }
-                            .table th, .table td {
-                                padding: 1px; /* Reduce padding to make the table more compact */
-                                border: none; /* Remove borders for a clean look */
-                            }
-                        }
-
-                        #receiptModal .modal-body {
-                            padding: 10px; /* Reduce padding inside the modal */
-                        }
-                        #receiptModal .modal-footer {
-                            padding: 5px; /* Reduce padding in the footer */
+                        @page { size: 72mm 200mm; margin: 0; }
+                        html, body {
+                            margin: 0;
+                            padding: 0;
+                            width: 72mm;
+                            background: #fff;
                         }
                     </style>
                 </head>
-                <body onload="window.print(); window.close();">
-                    ${receiptContent}
+                <body>
+                    ${struk}
+                    <script>
+                        window.addEventListener('load', function () {
+                            window.print();
+                            window.close();
+                        });
+                    <\/script>
                 </body>
             </html>
         `);

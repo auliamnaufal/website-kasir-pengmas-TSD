@@ -93,6 +93,26 @@
         </div>
     @endif
 
+    @if ($pinjaman->status === 'aktif')
+        <div class="col-12 grid-margin stretch-card">
+            <div class="card"><div class="card-body">
+                <h4 class="card-title">Terima Pembayaran Angsuran</h4>
+                <p class="card-description">Untuk pembayaran sebagian, transfer, potong aktivitas, atau pembayaran atas nama orang lain.</p>
+                @foreach($pinjaman->angsuran->where('status', 'belum_lunas') as $a)
+                    <form action="{{ route('simpan-pinjam.terima-angsuran', $a) }}" method="POST" class="row g-2 mb-2 align-items-center">
+                        @csrf
+                        <div class="col-md-2"><strong>Ke-{{ $a->bulan_ke }}</strong><br><small>sisa Rp {{ number_format($a->total() - $a->totalDibayar(), 0, ',', '.') }}</small></div>
+                        <div class="col-md-2"><input type="number" name="jumlah" class="form-control" min="1" max="{{ $a->total() - $a->totalDibayar() }}" value="{{ $a->total() - $a->totalDibayar() }}" required></div>
+                        <div class="col-md-2"><select name="sumber" class="form-select"><option value="tunai">Tunai</option><option value="transfer">Transfer</option><option value="potong_gaji">Potong Gaji</option><option value="potong_aktivitas">Potong Aktivitas</option></select></div>
+                        <div class="col-md-2"><input type="date" name="paid_at" class="form-control" value="{{ now()->toDateString() }}"></div>
+                        <div class="col-md-2"><input name="catatan" class="form-control" placeholder="Catatan / atas nama"></div>
+                        <div class="col-md-2"><button class="btn btn-success w-100">Catat</button></div>
+                    </form>
+                @endforeach
+            </div></div>
+        </div>
+    @endif
+
     @if ($pinjaman->angsuran->isNotEmpty())
         <div class="col-12 grid-margin stretch-card">
             <div class="card">
