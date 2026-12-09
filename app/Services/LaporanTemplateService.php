@@ -361,11 +361,16 @@ class LaporanTemplateService
             $rows[] = ['bulan' => Carbon::create($tahun, $m, 1), 'masuk' => $masuk, 'keluar' => $keluar, 'saldo' => $saldo];
         }
 
+        $fisik = KasFisik::whereYear('tanggal', $tahun)->orderBy('tanggal')->get();
+        $saldoBuku = $rows === [] ? 0 : (float) end($rows)['saldo'];
+
         return [
             'tahun' => $tahun,
             'saldo_awal' => (float) (KasSaldoAwal::where('tahun', $tahun)->where('unit', 'simpan_pinjam')->value('jumlah') ?? 0),
             'rows' => $rows,
-            'fisik' => KasFisik::whereYear('tanggal', $tahun)->orderBy('tanggal')->get(),
+            'fisik' => $fisik,
+            'fisik_total' => round((float) $fisik->sum('jumlah'), 2),
+            'selisih_fisik' => round($saldoBuku - (float) $fisik->sum('jumlah'), 2),
         ];
     }
 
