@@ -40,7 +40,7 @@
                     <label class="form-label">Bagian</label>
                     <select name="bagian_id" class="form-select">
                         @foreach ($bagianOptions as $bagian)
-                            <option value="{{ $bagian->id }}" @selected((int) request('bagian_id', $bagianOptions->first()?->id) === $bagian->id)>{{ $bagian->nama }}</option>
+                            <option value="{{ $bagian->id }}" @selected((int) request('bagian_id', ($bagianOptions->firstWhere('induk_id', '!=', null)?->id ?? $bagianOptions->first()?->id)) === $bagian->id)>{{ $bagian->nama }}</option>
                         @endforeach
                     </select>
                 </div>

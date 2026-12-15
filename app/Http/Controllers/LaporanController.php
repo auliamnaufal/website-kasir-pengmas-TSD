@@ -113,7 +113,7 @@ class LaporanController extends Controller
     {
         $bulan = $this->bulan($request)->format('Y-m');
         $tahun = (int) $request->input('tahun', now()->year);
-        $bagianId = (int) $request->input('bagian_id', Bagian::where('is_active', true)->value('id'));
+        $bagianId = (int) $request->input('bagian_id', Bagian::where('is_active', true)->whereNotNull('induk_id')->value('id') ?? Bagian::where('is_active', true)->value('id'));
         $userId = (int) $request->input('user_id', User::aktif()->value('user_id'));
 
         return match ($report) {
