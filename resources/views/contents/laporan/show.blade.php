@@ -49,8 +49,9 @@
                 <div class="col-md-3">
                     <label class="form-label">Anggota</label>
                     <select name="user_id" class="form-select">
+                        @php($defaultUser = $userOptions->firstWhere('role', 'anggota')?->user_id ?? $userOptions->first()?->user_id)
                         @foreach ($userOptions as $user)
-                            <option value="{{ $user->user_id }}" @selected((int) request('user_id', $userOptions->first()?->user_id) === $user->user_id)>{{ $user->nomor_anggota }} — {{ $user->name }}</option>
+                            <option value="{{ $user->user_id }}" @selected((int) request('user_id', $defaultUser) === $user->user_id)>{{ $user->nomor_anggota }} — {{ $user->name }}</option>
                         @endforeach
                     </select>
                 </div>
