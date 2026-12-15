@@ -7,7 +7,13 @@
         <p class="text-muted mb-0">Laporan resmi koperasi dari data aplikasi. Setiap laporan dapat dicetak dan diekspor XLSX.</p>
     </div>
 
-    @foreach (collect($reports)->groupBy(fn ($meta) => $meta[0]) as $unit => $items)
+    @php
+        $grouped = [];
+        foreach ($reports as $slug => $meta) {
+            $grouped[$meta[0]][$slug] = $meta;
+        }
+    @endphp
+    @foreach ($grouped as $unit => $items)
         <div class="col-12 mt-3">
             <h5 class="text-uppercase text-muted">{{ $unit }}</h5>
         </div>
