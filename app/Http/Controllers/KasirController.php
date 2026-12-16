@@ -259,40 +259,47 @@ class KasirController extends Controller
             ];
         });
 
-        $barcodeBase64 = null;
-        try {
-            $barcodeBase64 = (new DNS1D())->getBarcodePNG(
-                (string) $result['order']->order_id,
-                'C128',
-                2,
-                40,
-                [0, 0, 0],
-                false
-            );
-        } catch (\Throwable $e) {
-            report($e);
-        }
-
         $receiptData = [
-            'store_name' => 'Kasir UMKM TSD',
-            'store_address' => 'kasir.kopkartirtasuci.com',
+            'nama_toko' => config('kasir.nama_toko'),
+            'situs' => config('kasir.situs'),
+            'alamat' => config('kasir.alamat'),
             'order_id' => $result['order']->order_id,
             'order_date' => \Carbon\Carbon::parse($result['order']->order_date)->format('d/m/Y H:i'),
+            'kasir' => auth()->user()?->name ?? '-',
             'payment_method' => $paymentMethod,
+            'metode' => config('kasir.label_metode.'.$paymentMethod, $paymentMethod),
             'total_amount' => $result['total'],
+            'order_details' => $result['order_details'],
             'owner_type' => $ownerType,
             'owner_label' => $result['owner_label'],
             'pembeli_label' => $result['pembeli_label'],
             'peminta_label' => $result['peminta_label'],
             'diminta_oleh' => $dimintaOleh,
-            'kasir' => auth()->user()?->name,
-            'order_details' => $result['order_details'],
-            'barcode_base64' => $barcodeBase64,
+            'periode' => $isPotongGaji ? Piutang::periodForOwner($ownerType, now()) : null,
+            'catatan' => config('kasir.catatan'),
         ];
+
+        // Struk dirender di server supaya pratinjau di modal dan hasil cetak
+        // memakai markup yang sama persis.
+        $receiptData['barcode'] = $this->barcodeFor((string) $result['order']->order_id);
+        $receiptData['html'] = view('contents.struk', $receiptData + ['items' => $result['order_details']])->render();
 
         return response()->json([
             'success' => true,
             'receipt' => $receiptData,
         ]);
+    }
+
+    /**
+     * Barcode Code128 nomor transaksi. Null bila GD/barcode gagal, supaya
+     * pencetakan struk tidak ikut berhenti.
+     */
+    private function barcodeFor(string $orderId): ?string
+    {
+        try {
+            return (new DNS1D())->getBarcodePNG($orderId, 'C128', 2, 40, [0, 0, 0], true);
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 }

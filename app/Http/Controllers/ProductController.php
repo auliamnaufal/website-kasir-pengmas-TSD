@@ -22,7 +22,13 @@ class ProductController extends Controller
                 $query->where('product_name', 'LIKE', '%'.$searchTerm.'%')
                     ->orWhereRaw('CAST(product_id AS CHAR) LIKE ?', ['%'.$searchTerm.'%']);
             })
-            ->get();
+            ->get()
+            ->map(function (Product $product) {
+                // The row template is built client-side, so the barcode travels as JSON.
+                $product->setAttribute('barcode', $product->getBarcodeBase64());
+
+                return $product;
+            });
 
         // Return the search result as JSON
         return response()->json($products);
