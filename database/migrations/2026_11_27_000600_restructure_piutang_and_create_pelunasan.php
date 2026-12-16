@@ -47,8 +47,10 @@ return new class extends Migration
         DB::statement("ALTER TABLE piutang MODIFY source_type ENUM('pembelian','pinjaman','kredit','penyesuaian') NOT NULL");
 
         Schema::table('piutang', function (Blueprint $table) {
+            // Owner FKs must not be SET NULL: the XOR check below needs exactly one owner,
+            // and MySQL/MariaDB refuse a CHECK on a column with a SET NULL action.
             $table->unsignedBigInteger('bagian_id')->nullable()->after('user_id');
-            $table->foreign('bagian_id')->references('id')->on('bagian')->onDelete('set null');
+            $table->foreign('bagian_id')->references('id')->on('bagian')->onDelete('restrict');
             $table->string('keterangan')->nullable()->after('amount');
             $table->unsignedBigInteger('pelunasan_id')->nullable()->after('period');
             $table->foreign('pelunasan_id')->references('id')->on('tagihan_pelunasan')->onDelete('set null');
@@ -66,9 +68,9 @@ return new class extends Migration
         Schema::create('piutang_temp', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('user_id')->nullable();
-            $table->foreign('user_id')->references('user_id')->on('users')->onDelete('set null');
+            $table->foreign('user_id')->references('user_id')->on('users')->onDelete('restrict');
             $table->unsignedBigInteger('bagian_id')->nullable();
-            $table->foreign('bagian_id')->references('id')->on('bagian')->onDelete('set null');
+            $table->foreign('bagian_id')->references('id')->on('bagian')->onDelete('restrict');
             $table->enum('source_type', ['pembelian', 'pinjaman', 'kredit', 'penyesuaian']);
             $table->unsignedBigInteger('source_id');
             $table->decimal('amount', 15, 2);

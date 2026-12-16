@@ -128,6 +128,8 @@ class LaporanTemplateTest extends TestCase
 
     public function test_employee_billing_report_lists_daily_purchases_in_cutoff_window(): void
     {
+        // Window for bulan X is 16 X-1 .. 15 X; pin to mid-window so the test is date-independent.
+        $this->travelTo(now()->startOfMonth()->addDays(9));
         $admin = $this->admin();
         $employee = User::create(['nomor_anggota' => 'ANG-6', 'name' => 'Pembeli Harian', 'role' => 'anggota']);
         $category = Category::create(['category_name' => 'Snack', 'jenis_piutang' => 'pertokoan']);
@@ -140,6 +142,34 @@ class LaporanTemplateTest extends TestCase
         $bulan = now()->format('Y-m');
         $this->actingAs($admin)->get(route('laporan.show', ['report' => 'tagihan-karyawan-global', 'bulan' => $bulan]))->assertOk()->assertSee('Pembeli Harian')->assertSee('Keripik');
         $this->actingAs($admin)->get(route('laporan.show', ['report' => 'tagihan-karyawan', 'bulan' => $bulan, 'user_id' => $employee->user_id]))->assertOk()->assertSee('Keripik');
+    }
+
+    public function test_global_billing_report_nets_adjustments_and_lists_adjustment_only_members(): void
+    {
+        $this->travelTo(now()->startOfMonth()->addDays(9));
+        $admin = $this->admin();
+        $category = Category::create(['category_name' => 'Snack', 'jenis_piutang' => 'pertokoan']);
+        $product = Product::create(['product_name' => 'Keripik', 'category_id' => $category->category_id, 'quantity_in_stock' => 5, 'harga_beli' => 1000, 'harga_jual' => 2000]);
+
+        $dibeli = User::create(['nomor_anggota' => 'ANG-8', 'name' => 'Pembeli Retur', 'role' => 'anggota']);
+        $order = \App\Models\Order::create(['order_date' => now(), 'pembeli_user_id' => $dibeli->user_id]);
+        \App\Models\OrderDetail::create(['order_id' => $order->order_id, 'product_id' => $product->product_id, 'quantity' => 1, 'unit_price' => 2000, 'unit_cost' => 1000]);
+        $payment = \App\Models\Payment::create(['order_id' => $order->order_id, 'payment_date' => now(), 'payment_amount' => 2000, 'payment_method' => 'potong_gaji']);
+        Piutang::create(['user_id' => $dibeli->user_id, 'source_type' => 'pembelian', 'source_id' => $payment->payment_id, 'amount' => 2000, 'status' => 'belum_lunas', 'period' => Piutang::periodFor(now())]);
+        Piutang::create(['user_id' => $dibeli->user_id, 'source_type' => 'penyesuaian', 'source_id' => 0, 'amount' => -2000, 'keterangan' => 'Retur: salah beli', 'status' => 'belum_lunas', 'period' => Piutang::periodFor(now())]);
+
+        $hanyaKoreksi = User::create(['nomor_anggota' => 'ANG-9', 'name' => 'Hanya Koreksi', 'role' => 'anggota']);
+        Piutang::create(['user_id' => $hanyaKoreksi->user_id, 'source_type' => 'penyesuaian', 'source_id' => 0, 'amount' => -500, 'keterangan' => 'Koreksi', 'status' => 'belum_lunas', 'period' => Piutang::periodFor(now())]);
+
+        $data = app(\App\Services\LaporanTemplateService::class)->rekapTagihanKaryawan(now()->format('Y-m'));
+        $totals = $data['rows']->mapWithKeys(fn ($r) => [$r['user']->name => $r['total']]);
+
+        $this->assertEquals(0, $totals['Pembeli Retur']);
+        $this->assertEquals(-500, $totals['Hanya Koreksi']);
+        $this->assertEquals(-500, $data['total']);
+
+        $this->actingAs($admin)->get(route('laporan.show', ['report' => 'tagihan-karyawan-global', 'bulan' => now()->format('Y-m')]))
+            ->assertOk()->assertSee('Hanya Koreksi');
     }
 
     public function test_admin_can_save_report_settings_and_mata_anggaran(): void

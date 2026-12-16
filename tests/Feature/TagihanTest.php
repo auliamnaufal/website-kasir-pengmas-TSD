@@ -360,7 +360,7 @@ class TagihanTest extends TestCase
         $this->actingAs($kasir)->get(route('tagihan.cetak', [
             'owner_type' => 'bagian',
             'owner_id' => $bagian->id,
-            'period' => Piutang::periodFor(now()),
+            'period' => Piutang::periodForOwner('bagian', now()),
         ]))
             ->assertOk()
             ->assertSee('TAGIHAN PERKANTORAN')
@@ -408,7 +408,7 @@ class TagihanTest extends TestCase
         $this->actingAs($kasir)->get(route('tagihan.detail', [
             'owner_type' => 'bagian',
             'owner_id' => $bagian->id,
-            'period' => Piutang::periodFor(now()),
+            'period' => Piutang::periodForOwner('bagian', now()),
         ]))
             ->assertOk()
             ->assertSee($product->product_name)

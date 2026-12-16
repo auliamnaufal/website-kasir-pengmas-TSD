@@ -665,7 +665,16 @@ class LaporanTemplateService
             ->whereNull('peminta_user_id')
             ->get();
 
-        $rows = $orders->groupBy(fn ($o) => $o->pembeli_user_id)->map(function ($g, $uid) {
+        // Penyesuaian (retur, koreksi) ada di buku besar yang sama dengan belanja
+        // (ADR-0003); tanpa ini retur tetap tercatat sebagai tagihan penuh.
+        $adjustments = Piutang::with('user')
+            ->where('source_type', 'penyesuaian')
+            ->whereNotNull('user_id')
+            ->whereBetween('created_at', [$awal, $akhir])
+            ->get()
+            ->groupBy('user_id');
+
+        $rows = $orders->groupBy(fn ($o) => $o->pembeli_user_id)->map(function ($g, $uid) use ($adjustments) {
             $user = $g->first()->pembeli;
             $days = [];
             foreach ($g as $order) {
@@ -676,11 +685,36 @@ class LaporanTemplateService
                     $days[$day]['items'][] = $detail->product?->product_name;
                 }
             }
+            $adjust = $adjustments->pull($uid, collect());
+            $this->addAdjustmentsToDays($days, $adjust);
 
-            return ['user' => $user, 'days' => $days, 'total' => round((float) $g->sum(fn ($o) => (float) ($o->payments?->payment_amount ?? 0)), 2)];
+            return [
+                'user' => $user,
+                'days' => $days,
+                'total' => round((float) $g->sum(fn ($o) => (float) ($o->payments?->payment_amount ?? 0)) + (float) $adjust->sum('amount'), 2),
+            ];
         })->values();
 
+        // Anggota yang hanya punya penyesuaian di jendela ini (mis. retur belanja periode lalu).
+        $adjustmentOnly = $adjustments->map(function ($adjust) {
+            $days = [];
+            $this->addAdjustmentsToDays($days, $adjust);
+
+            return ['user' => $adjust->first()->user, 'days' => $days, 'total' => round((float) $adjust->sum('amount'), 2)];
+        })->values();
+
+        $rows = $rows->concat($adjustmentOnly)->values();
+
         return ['bulan' => $base, 'dari' => $awal, 'sampai' => $akhir, 'rows' => $rows, 'total' => round((float) $rows->sum('total'), 2)];
+    }
+
+    private function addAdjustmentsToDays(array &$days, Collection $adjustments): void
+    {
+        foreach ($adjustments as $row) {
+            $day = Carbon::parse($row->created_at)->day;
+            $days[$day]['pertokoan'] = round(($days[$day]['pertokoan'] ?? 0) + (float) $row->amount, 2);
+            $days[$day]['items'][] = $row->keterangan ?? $row->sourceLabel();
+        }
     }
 
     public function tagihanKaryawan(string $bulan, int $userId): array
