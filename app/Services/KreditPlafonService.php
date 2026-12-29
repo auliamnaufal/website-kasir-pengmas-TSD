@@ -23,6 +23,28 @@ class KreditPlafonService
         return (float) config('kredit.plafon_tahunan');
     }
 
+    public function maksPengajuanTahunan(): int
+    {
+        return (int) config('kredit.maks_pengajuan_tahunan', 2);
+    }
+
+    /** Jumlah pengajuan kredit yang sudah memakai kuota tahunan anggota. */
+    public function jumlahTahunIni(User $anggota, CarbonInterface $tanggal): int
+    {
+        return KreditBarang::where('user_id', $anggota->user_id)
+            ->whereIn('status', ['disetujui', 'lunas'])
+            ->whereBetween('tanggal_pengajuan', [
+                $tanggal->copy()->startOfYear()->toDateString(),
+                $tanggal->copy()->endOfYear()->toDateString(),
+            ])
+            ->count();
+    }
+
+    public function sisaPengajuan(User $anggota, CarbonInterface $tanggal): int
+    {
+        return max(0, $this->maksPengajuanTahunan() - $this->jumlahTahunIni($anggota, $tanggal));
+    }
+
     /** Pokok kredit yang sudah memakai plafon anggota pada tahun $tanggal. */
     public function terpakai(User $anggota, CarbonInterface $tanggal): float
     {
@@ -79,7 +101,15 @@ class KreditPlafonService
             User::where('user_id', $anggota->user_id)->lockForUpdate()->first();
 
             $sisa = $this->sisa($anggota, $tanggal);
-            $ditolak = $pokok > $sisa;
+            $maksPengajuan = $this->maksPengajuanTahunan();
+            $jumlahTahunIni = $this->jumlahTahunIni($anggota, $tanggal);
+            $alasan = null;
+            if ($maksPengajuan > 0 && $jumlahTahunIni >= $maksPengajuan) {
+                $alasan = $this->alasanMelebihiFrekuensi($maksPengajuan);
+            } elseif ($pokok > $sisa) {
+                $alasan = $this->alasanMelebihiPlafon($sisa);
+            }
+            $ditolak = $alasan !== null;
 
             return KreditBarang::create([
                 'user_id' => $anggota->user_id,
@@ -90,9 +120,7 @@ class KreditPlafonService
                 'bunga_persen' => config('kredit.bunga_persen'),
                 'tanggal_pengajuan' => $tanggal->toDateString(),
                 'status' => $ditolak ? 'ditolak' : 'disetujui',
-                'alasan_penolakan' => $ditolak
-                    ? $this->alasanMelebihiPlafon($sisa)
-                    : null,
+                'alasan_penolakan' => $alasan,
             ] + $tambahan); // field inti di atas tidak bisa ditimpa $tambahan
         });
     }
@@ -101,5 +129,11 @@ class KreditPlafonService
     public function alasanMelebihiPlafon(float $sisa): string
     {
         return 'Melebihi plafon tahunan. Sisa plafon Rp'.number_format($sisa, 0, ',', '.');
+    }
+
+    /** Teks alasan penolakan batas frekuensi pengajuan per tahun. */
+    public function alasanMelebihiFrekuensi(int $maks): string
+    {
+        return "Melebihi batas pengajuan tahunan (maksimal {$maks} kali per tahun kalender).";
     }
 }

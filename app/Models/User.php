@@ -52,7 +52,7 @@ class User extends Authenticatable
     {
         static::updating(function (User $user) {
             if ($user->isDirty('nomor_anggota')) {
-                throw new InvalidArgumentException('Nomor anggota tidak dapat diubah setelah dibuat.');
+                throw new InvalidArgumentException('NDP tidak dapat diubah setelah dibuat.');
             }
         });
     }
@@ -86,14 +86,10 @@ class User extends Authenticatable
         return (int) ($this->jabatanConfig?->level ?? 0);
     }
 
-    public const LOGIN_ROLES = ['admin', 'kasir'];
-
-    /** Only Admin and Kasir may authenticate; anggota rows are data only. */
+    /** Every role may authenticate, provided a password was issued and the account is active. */
     public function canLogin(): bool
     {
-        return in_array($this->role, self::LOGIN_ROLES, true)
-            && $this->password !== null
-            && $this->is_active;
+        return $this->password !== null && $this->is_active;
     }
 
     public function getHomeRouteAttribute(): string
@@ -101,6 +97,7 @@ class User extends Authenticatable
         return match ($this->role) {
             'admin' => route('admin.dashboard'),
             'kasir' => route('kasir.index'),
+            'anggota' => route('tagihan-saya'),
             default => route('login'),
         };
     }

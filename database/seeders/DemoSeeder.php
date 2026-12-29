@@ -66,8 +66,8 @@ class DemoSeeder extends Seeder
         $p4 = $pinjaman->ajukan($f, 5000000, 10, 'bayar_sendiri', now()->subMonths(11), false, $admin);
         $this->bayar($p4->angsuran, fn ($x) => $pinjaman->bayarAngsuran($x, $admin));
 
-        // Ditolak otomatis: melebihi plafon pinjaman.
-        $pinjaman->ajukan($f, 60000000, 36, 'bayar_sendiri', now()->subDays(5), false, $admin);
+        // Ditolak otomatis: melebihi plafon pinjaman tahunan (Rp100 jt).
+        $pinjaman->ajukan($f, 120000000, 36, 'bayar_sendiri', now()->subDays(5), false, $admin);
         $pinjaman->ajukan($e, 5000000, 10, 'potong_gaji', now()->subDays(3), false, $admin);
 
         // --- Kredit Pertokoan ---
@@ -87,8 +87,8 @@ class DemoSeeder extends Seeder
         $k4 = $kredit->ajukan($c, 'Kipas Angin', 1200000, 12, 'bayar_sendiri', now()->subMonths(13), $admin);
         $this->bayar($k4->angsuran, fn ($x) => $kredit->bayarAngsuran($x, $admin));
 
-        // Ditolak otomatis: melebihi plafon tahunan.
-        $kredit->ajukan($f, 'Sofa', 6500000, 12, 'bayar_sendiri', now()->subDays(2), $admin);
+        // Ditolak otomatis: melebihi plafon tahunan (Rp50 jt).
+        $kredit->ajukan($f, 'Sofa', 65000000, 12, 'bayar_sendiri', now()->subDays(2), $admin);
         $kredit->ajukan($e, 'Kompor Gas', 3000000, 10, 'potong_gaji', now()->subDays(1), $admin);
 
         // Piutang pembelian toko (potong gaji di kasir) sebagai contoh saldo berjalan.

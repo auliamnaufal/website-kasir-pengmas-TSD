@@ -120,6 +120,11 @@ class SimpanPinjamTest extends TestCase
 
     public function test_plafon_outstanding_menolak_otomatis_di_atas_50_juta(): void
     {
+        config([
+            'simpan_pinjam.plafon' => 50000000,
+            'simpan_pinjam.plafon_basis' => 'outstanding',
+            'simpan_pinjam.maks_pengajuan_tahunan' => 0,
+        ]);
         $anggota = $this->user();
         $this->ajukan($anggota, 45000000, 60);
 
@@ -134,6 +139,11 @@ class SimpanPinjamTest extends TestCase
 
     public function test_plafon_outstanding_bertambah_lagi_setelah_angsuran_dibayar(): void
     {
+        config([
+            'simpan_pinjam.plafon' => 50000000,
+            'simpan_pinjam.plafon_basis' => 'outstanding',
+            'simpan_pinjam.maks_pengajuan_tahunan' => 0,
+        ]);
         $anggota = $this->user();
         $pinjaman = $this->ajukan($anggota, 50000000, 10);
 
@@ -142,9 +152,34 @@ class SimpanPinjamTest extends TestCase
         $this->assertEquals(5000000, $this->service()->sisaPlafon($anggota, now()));
     }
 
+    public function test_plafon_default_100_juta_dan_maksimal_1_kali_per_tahun_kalender(): void
+    {
+        $anggota = $this->user();
+        $melebihi = $this->ajukan($anggota, 100000001, 12);
+        $this->assertSame('ditolak', $melebihi->status);
+        $this->assertStringContainsString('plafon', $melebihi->alasan_penolakan);
+
+        // Pengajuan ditolak tidak memakan kuota tahunan.
+        $pertama = $this->ajukan($anggota, 100000000, 12);
+        $this->assertSame('aktif', $pertama->status);
+        $this->service()->lunasiDipercepat($pertama);
+
+        // Lunas tetap memakan kuota 1x di tahun kalender yang sama.
+        $kedua = $this->ajukan($anggota, 1000000, 10);
+        $this->assertSame('ditolak', $kedua->status);
+        $this->assertStringContainsString('maksimal 1 kali', $kedua->alasan_penolakan);
+
+        Carbon::setTestNow('2027-01-05');
+        $this->assertSame('aktif', $this->ajukan($anggota, 1000000, 10)->status);
+    }
+
     public function test_plafon_tahunan_menghitung_pokok_pinjaman_di_tahun_kalender(): void
     {
-        config(['simpan_pinjam.plafon_basis' => 'tahunan']);
+        config([
+            'simpan_pinjam.plafon' => 50000000,
+            'simpan_pinjam.plafon_basis' => 'tahunan',
+            'simpan_pinjam.maks_pengajuan_tahunan' => 0,
+        ]);
         $anggota = $this->user();
         $pinjaman = $this->ajukan($anggota, 50000000, 10);
         $this->service()->lunasiDipercepat($pinjaman);
@@ -233,6 +268,11 @@ class SimpanPinjamTest extends TestCase
 
     public function test_kompensasi_melunasi_pinjaman_lama_dari_pinjaman_baru(): void
     {
+        config([
+            'simpan_pinjam.plafon' => 50000000,
+            'simpan_pinjam.plafon_basis' => 'outstanding',
+            'simpan_pinjam.maks_pengajuan_tahunan' => 0,
+        ]);
         $anggota = $this->user();
         $lama = $this->ajukan($anggota, 30000000, 60, 'potong_gaji');
         $rincianLama = $this->service()->rincianPelunasan($lama); // 30 jt + bunga 10 bulan
@@ -253,6 +293,7 @@ class SimpanPinjamTest extends TestCase
 
     public function test_kompensasi_ditolak_bila_pinjaman_baru_tidak_cukup_menutup_pinjaman_lama(): void
     {
+        config(['simpan_pinjam.maks_pengajuan_tahunan' => 0]);
         $anggota = $this->user();
         $lama = $this->ajukan($anggota, 20000000, 20);
 

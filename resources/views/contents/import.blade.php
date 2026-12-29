@@ -77,7 +77,7 @@
             </div>
             <div class="card-body">
                 <table class="table table-sm table-bordered mb-0">
-                    <thead class="bg-light"><tr><th>Nomor anggota</th><th>Nama</th><th>Kata sandi</th></tr></thead>
+                    <thead class="bg-light"><tr><th>NDP</th><th>Nama</th><th>Kata sandi</th></tr></thead>
                     <tbody>
                         @foreach(session('import_passwords') as $password)
                             <tr>
@@ -107,9 +107,9 @@
                             <input type="file" name="file" class="form-control" accept=".xlsx,.xls,.csv" required>
                         </div>
                         <p class="text-muted small mb-2">
-                            Kolom: nomor_anggota, nama, peran, bagian, jabatan, phone, email, is_active.
+                            Kolom: nomor_anggota (atau alias ndp), nama, peran, bagian, jabatan, phone, email, is_active.
                             Baris <code>peran=anggota</code> tidak membuat kata sandi; baris Kasir/Admin mendapat
-                            Kata Sandi Sementara. Upsert berdasarkan nomor_anggota.
+                            Kata Sandi Sementara. Upsert berdasarkan NDP.
                         </p>
                         <button name="mode" value="periksa" class="btn btn-outline-primary">Periksa (dry-run)</button>
                         <button name="mode" value="simpan" class="btn btn-primary">Simpan</button>

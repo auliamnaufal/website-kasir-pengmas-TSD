@@ -35,6 +35,28 @@ class PinjamanService
         return (float) config('simpan_pinjam.plafon');
     }
 
+    public function maksPengajuanTahunan(): int
+    {
+        return (int) config('simpan_pinjam.maks_pengajuan_tahunan', 1);
+    }
+
+    /** Jumlah pengajuan pinjaman aktif/lunas anggota pada tahun kalender $tanggal. */
+    public function jumlahTahunIni(User $anggota, CarbonInterface $tanggal): int
+    {
+        return Pinjaman::where('user_id', $anggota->user_id)
+            ->whereIn('status', ['aktif', 'lunas'])
+            ->whereBetween('tanggal_pengajuan', [
+                $tanggal->copy()->startOfYear()->toDateString(),
+                $tanggal->copy()->endOfYear()->toDateString(),
+            ])
+            ->count();
+    }
+
+    public function sisaPengajuan(User $anggota, CarbonInterface $tanggal): int
+    {
+        return max(0, $this->maksPengajuanTahunan() - $this->jumlahTahunIni($anggota, $tanggal));
+    }
+
     /**
      * Angka yang memakai plafon anggota, sesuai config simpan_pinjam.plafon_basis.
      * $kecualiPinjamanId: pinjaman aktif yang akan ditutup kompensasi, jadi tidak
@@ -152,9 +174,13 @@ class PinjamanService
 
         $terpakai = $this->plafonTerpakai($anggota, $tanggal, $kecualiPinjaman);
         $danaDiterima = round($jadwal->pokokBersih() - $totalKompensasi, 2);
+        $maksPengajuan = $this->maksPengajuanTahunan();
+        $pengajuanTerpakai = $this->jumlahTahunIni($anggota, $tanggal);
 
         $alasan = null;
-        if ($terpakai + $pokok > $this->plafon()) {
+        if ($maksPengajuan > 0 && $pengajuanTerpakai >= $maksPengajuan) {
+            $alasan = "Melebihi batas pengajuan tahunan (maksimal {$maksPengajuan} kali per tahun kalender).";
+        } elseif ($terpakai + $pokok > $this->plafon()) {
             $alasan = 'Melebihi plafon pinjaman Rp'.$this->rupiah($this->plafon())
                 .'. Sisa plafon Rp'.$this->rupiah(max(0, $this->plafon() - $terpakai)).'.';
         } elseif ($danaDiterima < 0) {
@@ -172,6 +198,9 @@ class PinjamanService
             'plafon' => $this->plafon(),
             'plafon_terpakai' => $terpakai,
             'sisa_plafon' => max(0.0, round($this->plafon() - $terpakai, 2)),
+            'maks_pengajuan' => $maksPengajuan,
+            'pengajuan_terpakai' => $pengajuanTerpakai,
+            'sisa_pengajuan' => max(0, $maksPengajuan - $pengajuanTerpakai),
             'alasan_penolakan' => $alasan,
         ];
     }

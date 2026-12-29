@@ -33,7 +33,7 @@
                             <thead class="bg-light">
                                 <tr>
                                     <th>No</th>
-                                    <th>Nomor Anggota</th>
+                                    <th>NDP</th>
                                     <th>Nama</th>
                                     <th>Peran</th>
                                     <th>Email</th>
@@ -65,13 +65,11 @@
                                                 <button class="btn btn-primary btn-sm" data-bs-toggle="modal"
                                                     data-bs-target="#editModal{{ $karyawan->user_id }}">Edit</button>
 
-                                                @if(in_array($karyawan->role, \App\Models\User::LOGIN_ROLES, true))
                                                 <form action="{{ route('karyawan.reset-password', $karyawan->user_id) }}" method="POST"
-                                                    class="d-inline" onsubmit="return confirm('Reset kata sandi {{ $karyawan->name }}?')">
+                                                    class="d-inline" onsubmit="return confirm('{{ $karyawan->password === null ? 'Terbitkan' : 'Reset' }} kata sandi {{ $karyawan->name }}?')">
                                                     @csrf
-                                                    <button type="submit" class="btn btn-warning btn-sm">Reset Sandi</button>
+                                                    <button type="submit" class="btn btn-warning btn-sm">{{ $karyawan->password === null ? 'Terbitkan Sandi' : 'Reset Sandi' }}</button>
                                                 </form>
-                                                @endif
 
                                                 @if($karyawan->is_active && $karyawan->user_id !== Auth::id())
                                                     <form action="{{ route('karyawan.nonaktifkan', $karyawan->user_id) }}" method="POST"
@@ -100,9 +98,9 @@
                                                     </div>
                                                     <div class="modal-body">
                                                         <div class="mb-3">
-                                                            <label class="form-label">Nomor Anggota</label>
+                                                            <label class="form-label">NDP (Nomor Daftar Pegawai)</label>
                                                             <input type="text" class="form-control" value="{{ $karyawan->nomor_anggota }}" disabled>
-                                                            <small class="text-muted">Nomor anggota tidak dapat diubah.</small>
+                                                            <small class="text-muted">NDP tidak dapat diubah.</small>
                                                         </div>
                                                         <div class="mb-3">
                                                             <label class="form-label">Nama</label>
@@ -116,8 +114,8 @@
                                                                 @endforeach
                                                             </select>
                                                             <small class="text-muted">
-                                                                Mengubah peran menjadi Kasir/Admin membuat Kata Sandi Sementara;
-                                                                mengubah ke Anggota menghapus akses login.
+                                                Peran Anggota hanya dapat melihat tagihannya sendiri. Mengubah peran menjadi
+                                                Kasir/Admin pada akun tanpa kata sandi membuat Kata Sandi Sementara.
                                                             </small>
                                                         </div>
                                                         <div class="mb-3">

@@ -39,15 +39,24 @@ class LoginPasswordTest extends TestCase
         $this->assertNotSame($admin->user_id, $kasir->user_id);
     }
 
-    public function test_anggota_row_cannot_log_in_even_with_a_stale_password(): void
+    public function test_anggota_logs_in_and_lands_on_their_own_tagihan(): void
     {
         $anggota = $this->user('anggota', ['nomor_anggota' => 'ANG1']);
 
         $this->post(route('login.submit'), ['nomor_anggota' => 'ANG1', 'password' => 'password'])
+            ->assertRedirect(route('tagihan-saya'));
+
+        $this->assertAuthenticatedAs($anggota);
+    }
+
+    public function test_anggota_without_issued_password_cannot_log_in(): void
+    {
+        $this->user('anggota', ['nomor_anggota' => 'ANG2', 'password' => null]);
+
+        $this->post(route('login.submit'), ['nomor_anggota' => 'ANG2', 'password' => 'password'])
             ->assertSessionHasErrors('nomor_anggota');
 
         $this->assertGuest();
-        $this->assertNotNull($anggota->password);
     }
 
     public function test_account_without_password_cannot_log_in(): void

@@ -44,7 +44,7 @@
                     <table class="table table-striped">
                         <thead>
                             <tr>
-                                <th>ID Pegawai</th><th>Nama</th><th>Kredit</th><th>Pokok</th><th>Bunga</th><th>Total</th>
+                                <th>NDP</th><th>Nama</th><th>Kredit</th><th>Pokok</th><th>Bunga</th><th>Total</th>
                                 <th>Sisa Pokok</th><th>Sisa Bunga</th><th>Status</th>
                             </tr>
                         </thead>

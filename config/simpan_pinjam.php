@@ -24,12 +24,15 @@ return [
     // bulan ini (bunga bulan berikutnya dibebaskan).
     'bulan_bunga_minimum' => env('SP_BULAN_BUNGA_MINIMUM', 10),
 
-    // Open question #3: batas plafon per anggota. Pengajuan yang membuat angka
-    // terpakai melewati batas ini otomatis ditolak.
-    'plafon' => env('SP_PLAFON', 50000000),
+    // Batas plafon per anggota. Pengajuan yang membuat angka terpakai melewati
+    // batas ini otomatis ditolak.
+    'plafon' => env('SP_PLAFON', 100000000),
 
-    // 'outstanding' = sisa pokok semua pinjaman aktif (bunyi issue #1).
-    // 'tahunan'     = total pokok pinjaman disetujui/lunas di tahun kalender
-    //                 pengajuan (sama dengan konvensi kredit barang P3).
-    'plafon_basis' => env('SP_PLAFON_BASIS', 'outstanding'),
+    // 'outstanding' = sisa pokok semua pinjaman aktif.
+    // 'tahunan'     = total pokok pinjaman aktif/lunas di tahun kalender
+    //                 pengajuan (sama dengan konvensi kredit barang).
+    'plafon_basis' => env('SP_PLAFON_BASIS', 'tahunan'),
+
+    // Maksimal pengajuan pinjaman (aktif/lunas) per anggota dalam satu tahun kalender.
+    'maks_pengajuan_tahunan' => env('SP_MAKS_PENGAJUAN_TAHUNAN', 1),
 ];

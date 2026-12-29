@@ -6,6 +6,7 @@ use App\Models\Bagian;
 use App\Models\Payment;
 use App\Models\Piutang;
 use App\Models\User;
+use App\Services\LaporanTemplateService;
 use App\Services\TagihanService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -16,7 +17,10 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class TagihanController extends Controller
 {
-    public function __construct(private TagihanService $tagihan) {}
+    public function __construct(
+        private TagihanService $tagihan,
+        private LaporanTemplateService $laporan,
+    ) {}
 
     public function index(Request $request)
     {
@@ -66,7 +70,7 @@ class TagihanController extends Controller
         $sheet->fromArray([
             'Pemilik',
             'Jenis',
-            'Nomor anggota/bagian',
+            'NDP/Bagian',
             'Periode',
             'Jumlah baris',
             'Total',
@@ -150,6 +154,10 @@ class TagihanController extends Controller
             ? User::find($data['owner_id'])?->name
             : Bagian::find($data['owner_id'])?->nama;
 
+        $kantorReport = $data['owner_type'] === 'bagian'
+            ? $this->laporan->tagihanKantorByPeriod($data['period'], (int) $data['owner_id'])
+            : null;
+
         return view('contents.tagihan.detail', [
             'rows' => $detailRows,
             'ownerType' => $data['owner_type'],
@@ -158,6 +166,7 @@ class TagihanController extends Controller
             'period' => $data['period'],
             'total' => round((float) $rows->sum('amount'), 2),
             'status' => $rows->isNotEmpty() && $rows->every(fn ($row) => $row->status === 'lunas') ? 'lunas' : 'belum_lunas',
+            'kantorReport' => $kantorReport,
         ]);
     }
 
@@ -198,6 +207,10 @@ class TagihanController extends Controller
             ? User::find($data['owner_id'])
             : Bagian::find($data['owner_id']);
 
+        $kantorReport = $data['owner_type'] === 'bagian'
+            ? $this->laporan->tagihanKantorByPeriod($data['period'], (int) $data['owner_id'])
+            : null;
+
         return view('contents.tagihan.cetak', [
             'rows' => $detailRows,
             'ownerType' => $data['owner_type'],
@@ -206,6 +219,7 @@ class TagihanController extends Controller
             'period' => $data['period'],
             'total' => round((float) $rows->sum('amount'), 2),
             'pemintaList' => $detailRows->pluck('peminta')->filter()->unique()->values(),
+            'kantorReport' => $kantorReport,
         ]);
     }
 

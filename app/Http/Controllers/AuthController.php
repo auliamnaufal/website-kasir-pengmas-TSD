@@ -44,7 +44,7 @@ class AuthController extends Controller
             ]);
 
             throw ValidationException::withMessages([
-                'nomor_anggota' => 'Nomor anggota atau kata sandi salah.',
+                'nomor_anggota' => 'NDP atau kata sandi salah.',
             ]);
         }
 

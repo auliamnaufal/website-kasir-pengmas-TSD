@@ -13,7 +13,7 @@
                         @csrf
 
                         <div class="form-group mb-3">
-                            <label for="nomor_anggota" class="form-label">Nomor Anggota</label>
+                            <label for="nomor_anggota" class="form-label">NDP (Nomor Daftar Pegawai)</label>
                             <input type="text" name="nomor_anggota" class="form-control @error('nomor_anggota') is-invalid @enderror"
                                 id="nomor_anggota" value="{{ old('nomor_anggota') }}" required>
                             <small class="text-muted">Dipakai untuk login dan tidak dapat diubah setelah akun dibuat.</small>
@@ -41,8 +41,8 @@
                                 <span class="invalid-feedback" role="alert">{{ $message }}</span>
                             @enderror
                             <small class="text-muted">
-                                Anggota hanya dicatat sebagai data tanpa akses login. Kasir/Admin mendapat Kata Sandi Sementara
-                                yang ditampilkan sekali setelah disimpan.
+                                Semua peran mendapat Kata Sandi Sementara yang ditampilkan sekali setelah disimpan.
+                                Anggota hanya dapat melihat tagihannya sendiri.
                             </small>
                         </div>
 

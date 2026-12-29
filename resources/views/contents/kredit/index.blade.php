@@ -32,10 +32,11 @@
             <div class="card-body">
                 <h4 class="card-title">Simulasi Kredit Barang</h4>
                 <p class="card-description">
-                    Plafon {{ $rp(config('kredit.plafon_tahunan')) }} per tahun,
+                    Plafon {{ $rp(config('kredit.plafon_tahunan')) }} per tahun (maksimal {{ config('kredit.maks_pengajuan_tahunan') }} kali/tahun),
                     tenor {{ config('kredit.tenor_min') }}–{{ config('kredit.tenor_max') }} bulan,
                     bunga {{ config('kredit.bunga_persen') }}% per bulan ({{ config('kredit.metode_bunga') }}@if (config('kredit.bunga_sampai_bulan')), sampai bulan ke-{{ config('kredit.bunga_sampai_bulan') }}@endif),
                     administrasi {{ config('kredit.administrasi_persen') }}%.
+                    Pelunasan dipercepat dapat dilakukan kapan saja dengan bunga minimum {{ config('kredit.bulan_bunga_minimum') }} bulan.
                 </p>
                 <form action="{{ route('kredit.index') }}" method="GET">
                     <div class="form-group">
@@ -54,7 +55,7 @@
                         <input type="text" name="nama_barang" id="nama_barang" class="form-control" maxlength="255" value="{{ request('nama_barang') }}" required>
                     </div>
                     <div class="form-group">
-                        <label for="pokok" class="form-label">Harga Barang / Pokok Kredit (Rp)</label>
+                        <label for="pokok" class="form-label">Nominal (Rp)</label>
                         <input type="number" name="pokok" id="pokok" class="form-control" min="1" step="1" value="{{ request('pokok') }}" required>
                     </div>
                     <div class="form-group">
@@ -96,6 +97,7 @@
                         <tr><td>Total bunga</td><td class="text-end">{{ $rp($jadwal->totalBunga()) }}</td></tr>
                         <tr class="fw-bold"><td>Total angsuran</td><td class="text-end">{{ $rp($jadwal->totalAngsuran()) }}</td></tr>
                         <tr><td>Sisa plafon tahun ini (sebelum kredit ini)</td><td class="text-end">{{ $rp($simulasi['sisa_plafon']) }} dari {{ $rp($simulasi['plafon']) }}</td></tr>
+                        <tr><td>Sisa kuota pengajuan tahun ini</td><td class="text-end">{{ $simulasi['sisa_pengajuan'] }} dari {{ $simulasi['maks_pengajuan'] }} kali</td></tr>
                     </table>
 
                     @unless ($simulasi['alasan_penolakan'])

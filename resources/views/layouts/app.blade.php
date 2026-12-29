@@ -148,12 +148,21 @@
                     </li>
                     @endif
 
+                    @if(Auth::user()->role === 'anggota')
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ route('tagihan-saya') }}">
+                            <i class="icon-columns menu-icon mdi mdi-file-document"></i>
+                            <span class="menu-title">Tagihan Saya</span>
+                        </a>
+                    </li>
+                    @else
                     <li class="nav-item">
                         <a class="nav-link" href="{{ route('laporan.index') }}">
                             <i class="icon-columns menu-icon mdi mdi-file-chart"></i>
                             <span class="menu-title">Laporan</span>
                         </a>
                     </li>
+                    @endif
                     @if(Auth::user()->role === 'admin')
                     <li class="nav-item">
                         <a class="nav-link" href="{{ route('karyawan.index') }}">

@@ -42,14 +42,14 @@ class KreditPlafonTest extends TestCase
 
     public function test_pengajuan_tepat_sebesar_plafon_disetujui(): void
     {
-        $kredit = $this->service()->ajukan($this->makeAnggota(), 'Motor', 5000000, 10, Carbon::parse('2026-03-10'));
+        $kredit = $this->service()->ajukan($this->makeAnggota(), 'Motor', 50000000, 10, Carbon::parse('2026-03-10'));
 
         $this->assertSame('disetujui', $kredit->status);
     }
 
     public function test_pengajuan_melebihi_plafon_otomatis_ditolak_dengan_alasan(): void
     {
-        $kredit = $this->service()->ajukan($this->makeAnggota(), 'Motor', 5000001, 12, Carbon::parse('2026-03-10'));
+        $kredit = $this->service()->ajukan($this->makeAnggota(), 'Motor', 50000001, 12, Carbon::parse('2026-03-10'));
 
         $this->assertSame('ditolak', $kredit->status);
         $this->assertStringContainsString('plafon', $kredit->alasan_penolakan);
@@ -58,20 +58,36 @@ class KreditPlafonTest extends TestCase
     public function test_plafon_diakumulasi_antar_pengajuan_dalam_tahun_yang_sama(): void
     {
         $anggota = $this->makeAnggota();
-        $this->service()->ajukan($anggota, 'Kulkas', 3000000, 12, Carbon::parse('2026-02-01'));
+        $this->service()->ajukan($anggota, 'Kulkas', 30000000, 12, Carbon::parse('2026-02-01'));
 
-        $kedua = $this->service()->ajukan($anggota, 'TV', 2500000, 12, Carbon::parse('2026-09-01'));
+        $kedua = $this->service()->ajukan($anggota, 'TV', 25000000, 12, Carbon::parse('2026-09-01'));
 
         $this->assertSame('ditolak', $kedua->status);
-        $this->assertSame(2000000.0, $this->service()->sisa($anggota, Carbon::parse('2026-09-01')));
+        $this->assertSame(20000000.0, $this->service()->sisa($anggota, Carbon::parse('2026-09-01')));
+    }
+
+    public function test_pengajuan_kredit_maksimal_2_kali_per_tahun_kalender(): void
+    {
+        $anggota = $this->makeAnggota();
+        $pertama = $this->service()->ajukan($anggota, 'Kulkas', 5000000, 12, Carbon::parse('2026-01-10'));
+        $kedua = $this->service()->ajukan($anggota, 'TV', 5000000, 12, Carbon::parse('2026-05-10'));
+        $kedua->update(['status' => 'lunas']); // lunas tetap memakai kuota tahun ini
+
+        $ketiga = $this->service()->ajukan($anggota, 'HP', 1000000, 10, Carbon::parse('2026-09-10'));
+        $tahunDepan = $this->service()->ajukan($anggota, 'HP', 1000000, 10, Carbon::parse('2027-01-10'));
+
+        $this->assertSame('disetujui', $pertama->status);
+        $this->assertSame('ditolak', $ketiga->status);
+        $this->assertStringContainsString('maksimal 2 kali', $ketiga->alasan_penolakan);
+        $this->assertSame('disetujui', $tahunDepan->status);
     }
 
     public function test_pengajuan_ditolak_tidak_memakai_plafon(): void
     {
         $anggota = $this->makeAnggota();
-        $this->service()->ajukan($anggota, 'Motor', 9000000, 12, Carbon::parse('2026-02-01')); // ditolak
+        $this->service()->ajukan($anggota, 'Motor', 60000000, 12, Carbon::parse('2026-02-01')); // ditolak
 
-        $ok = $this->service()->ajukan($anggota, 'Kulkas', 5000000, 12, Carbon::parse('2026-02-02'));
+        $ok = $this->service()->ajukan($anggota, 'Kulkas', 50000000, 12, Carbon::parse('2026-02-02'));
 
         $this->assertSame('disetujui', $ok->status);
     }
@@ -79,9 +95,9 @@ class KreditPlafonTest extends TestCase
     public function test_plafon_direset_di_tahun_kalender_berikutnya(): void
     {
         $anggota = $this->makeAnggota();
-        $this->service()->ajukan($anggota, 'Kulkas', 5000000, 12, Carbon::parse('2026-12-31'));
+        $this->service()->ajukan($anggota, 'Kulkas', 50000000, 12, Carbon::parse('2026-12-31'));
 
-        $tahunDepan = $this->service()->ajukan($anggota, 'TV', 5000000, 12, Carbon::parse('2027-01-01'));
+        $tahunDepan = $this->service()->ajukan($anggota, 'TV', 50000000, 12, Carbon::parse('2027-01-01'));
 
         $this->assertSame('disetujui', $tahunDepan->status);
     }
@@ -90,9 +106,9 @@ class KreditPlafonTest extends TestCase
     {
         $a = $this->makeAnggota();
         $b = $this->makeAnggota();
-        $this->service()->ajukan($a, 'Kulkas', 5000000, 12, Carbon::parse('2026-03-10'));
+        $this->service()->ajukan($a, 'Kulkas', 50000000, 12, Carbon::parse('2026-03-10'));
 
-        $kreditB = $this->service()->ajukan($b, 'TV', 5000000, 12, Carbon::parse('2026-03-10'));
+        $kreditB = $this->service()->ajukan($b, 'TV', 50000000, 12, Carbon::parse('2026-03-10'));
 
         $this->assertSame('disetujui', $kreditB->status);
     }

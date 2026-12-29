@@ -74,13 +74,13 @@ class ImportService
 
         foreach ($rows as $row) {
             $messages = [];
-            $nomor = trim((string) ($row['nomor_anggota'] ?? ''));
+            $nomor = trim((string) ($row['nomor_anggota'] ?? $row['ndp'] ?? ''));
             $nama = trim((string) ($row['nama'] ?? ''));
 
             if ($nomor === '') {
-                $messages[] = 'nomor_anggota wajib diisi.';
+                $messages[] = 'NDP (nomor_anggota) wajib diisi.';
             } elseif (isset($seen[$nomor])) {
-                $messages[] = 'nomor_anggota duplikat di dalam file.';
+                $messages[] = 'NDP (nomor_anggota) duplikat di dalam file.';
             }
             $seen[$nomor] = true;
 
@@ -145,9 +145,8 @@ class ImportService
     /**
      * Upsert by nomor_anggota.
      *
-     * Rows with `peran = anggota` are data only: no password is created. Only
-     * Admin/Kasir rows get a temporary password (once, when they gain login).
-     * Existing passwords are never overwritten by an import.
+     * Every row without a password gets a temporary one (once). Existing
+     * passwords are never overwritten by an import.
      *
      * @return array{created: int, updated: int, passwords: array<int, array{nomor_anggota: string, nama: string, kata_sandi: string}>}
      */
@@ -160,9 +159,7 @@ class ImportService
 
             foreach ($rows as $row) {
                 $existing = User::where('nomor_anggota', $row['nomor_anggota'])->first();
-                $loginRole = in_array($row['role'], User::LOGIN_ROLES, true);
-                $wasLogin = $existing !== null && in_array($existing->role, User::LOGIN_ROLES, true);
-                $plain = $loginRole && ($existing === null || ! $wasLogin || $existing->password === null)
+                $plain = $existing === null || $existing->password === null
                     ? Str::password(12)
                     : null;
 
@@ -179,9 +176,6 @@ class ImportService
                 if ($plain !== null) {
                     $attributes['password'] = Hash::make($plain);
                     $attributes['must_change_password'] = true;
-                } elseif (! $loginRole) {
-                    $attributes['password'] = null;
-                    $attributes['must_change_password'] = false;
                 }
 
                 if ($existing) {

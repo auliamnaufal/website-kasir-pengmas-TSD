@@ -32,7 +32,7 @@ class EmployeeMasterTest extends TestCase
         ]);
     }
 
-    public function test_admin_creates_member_data_with_manual_nomor_anggota_and_no_login_password(): void
+    public function test_admin_creates_an_anggota_with_manual_nomor_anggota_and_a_temporary_password(): void
     {
         $admin = $this->admin();
 
@@ -41,17 +41,17 @@ class EmployeeMasterTest extends TestCase
             'name' => 'Budi',
         ]);
 
-        $response->assertRedirect(route('karyawan.index'));
+        $response->assertRedirect(route('karyawan.index'))->assertSessionHas('temporary_password');
 
         $this->assertDatabaseHas('users', [
             'nomor_anggota' => 'ANG00123',
             'name' => 'Budi',
             'role' => 'anggota',
             'is_active' => true,
-            'must_change_password' => false,
+            'must_change_password' => true,
             'created_by' => $admin->user_id,
         ]);
-        $this->assertNull(User::where('nomor_anggota', 'ANG00123')->firstOrFail()->password);
+        $this->assertNotNull(User::where('nomor_anggota', 'ANG00123')->firstOrFail()->password);
     }
 
     public function test_admin_creating_a_kasir_gets_a_temporary_password(): void
@@ -189,7 +189,7 @@ class EmployeeMasterTest extends TestCase
         $this->assertNotSame('password', $user->fresh()->password);
     }
 
-    public function test_reset_is_rejected_for_a_member_without_login(): void
+    public function test_admin_can_issue_a_password_to_an_existing_anggota_without_one(): void
     {
         $admin = $this->admin();
         $user = User::create([
@@ -200,9 +200,10 @@ class EmployeeMasterTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('karyawan.reset-password', $user->user_id))
-            ->assertSessionHasErrors('role');
+            ->assertSessionHas('temporary_password');
 
-        $this->assertNull($user->fresh()->password);
+        $this->assertNotNull($user->fresh()->password);
+        $this->assertTrue($user->fresh()->must_change_password);
     }
 
     public function test_admin_promotes_a_member_to_kasir_with_the_same_row(): void

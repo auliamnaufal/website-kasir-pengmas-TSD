@@ -73,9 +73,9 @@
                 <div class="card-body">
                     <h4 class="card-title">Pelunasan Dipercepat</h4>
                     <p class="card-description">
-                        Dihitung setelah {{ $rincianPelunasan->angsuranTerbayar }} angsuran terbayar.
-                        Bunga ditagih sampai bulan ke-{{ $rincianPelunasan->bungaSampaiBulan }}
-                        (minimal bulan ke-{{ $kredit->bulan_bunga_minimum }}).
+                        Pelunasan dipercepat dapat dilakukan kapan saja dengan kewajiban bunga minimum {{ $kredit->bulan_bunga_minimum }} bulan.
+                        Dihitung setelah {{ $rincianPelunasan->angsuranTerbayar }} angsuran terbayar;
+                        bunga ditagih sampai bulan ke-{{ $rincianPelunasan->bungaSampaiBulan }}.
                     </p>
                     <table class="table table-sm table-ringkasan">
                         <tr><td>Sisa pokok</td><td class="text-end">{{ $rp($rincianPelunasan->sisaPokok) }}</td></tr>

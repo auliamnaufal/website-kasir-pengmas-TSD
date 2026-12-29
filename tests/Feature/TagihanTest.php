@@ -363,9 +363,12 @@ class TagihanTest extends TestCase
             'period' => Piutang::periodForOwner('bagian', now()),
         ]))
             ->assertOk()
-            ->assertSee('TAGIHAN PERKANTORAN')
+            ->assertSee('BIAYA FOTOCOPY DAN PERMINTAAN BARANG')
+            ->assertSee('Fotocopy')
+            ->assertSee('Barang Konsumsi')
+            ->assertSee('ATK, Materai, Prangko, dll')
             ->assertSee('Siti Peminta')
-            ->assertSee('Mengetahui Kabag')
+            ->assertSee('Kepala Bagian')
             ->assertSee($product->product_name);
     }
 
@@ -411,10 +414,42 @@ class TagihanTest extends TestCase
             'period' => Piutang::periodForOwner('bagian', now()),
         ]))
             ->assertOk()
+            ->assertSee('BIAYA FOTOCOPY DAN PERMINTAAN BARANG')
+            ->assertSee('ATK, Materai, Prangko, dll')
             ->assertSee($product->product_name)
             ->assertSee('Kepala Bagian')
-            ->assertSee('Kasir Satu')
             ->assertSee('30.000');
+    }
+
+    public function test_office_tagihan_detail_and_cetak_show_adjustments_and_match_total(): void
+    {
+        $admin = $this->user('admin');
+        $bagian = $this->bagian('Perkantoran');
+        $product = $this->product(15000);
+        $period = Piutang::periodForOwner('bagian', now());
+
+        $this->potongGajiBagian($admin, $bagian, $product)->assertOk();
+        $this->piutang([
+            'bagian_id' => $bagian->id,
+            'source_type' => 'penyesuaian',
+            'source_id' => 0,
+            'amount' => -5000,
+            'keterangan' => 'Potongan koreksi kantor',
+            'period' => $period,
+        ]);
+
+        foreach (['tagihan.detail', 'tagihan.cetak'] as $routeName) {
+            $this->actingAs($admin)->get(route($routeName, [
+                'owner_type' => 'bagian',
+                'owner_id' => $bagian->id,
+                'period' => $period,
+            ]))
+                ->assertOk()
+                ->assertSee('BIAYA FOTOCOPY DAN PERMINTAAN BARANG')
+                ->assertSee('Penyesuaian / Koreksi')
+                ->assertSee('Potongan koreksi kantor')
+                ->assertSee('25.000');
+        }
     }
 
     public function test_member_role_cannot_open_admin_tagihan_pages(): void
@@ -487,6 +522,44 @@ class TagihanTest extends TestCase
             'status' => 'belum_lunas',
             'period' => '2026-11',
         ]);
+    }
+
+    public function test_anggota_sees_only_their_own_tagihan(): void
+    {
+        $saya = $this->user('anggota', ['name' => 'Saya Sendiri']);
+        $lain = $this->user('anggota', ['name' => 'Orang Lain']);
+        $bagian = $this->bagian('Kantor');
+        $period = Piutang::periodFor(now());
+
+        $this->piutang(['user_id' => $saya->user_id, 'amount' => 15000, 'period' => $period]);
+        $this->piutang(['user_id' => $lain->user_id, 'amount' => 99000, 'period' => $period]);
+        $this->piutang(['bagian_id' => $bagian->id, 'amount' => 77000, 'period' => $period]);
+
+        $response = $this->actingAs($saya)->get(route('tagihan-saya'));
+
+        $response->assertOk();
+        $response->assertSee('15.000');
+        $response->assertDontSee('99.000');
+        $response->assertDontSee('77.000');
+    }
+
+    public function test_anggota_cannot_open_a_period_without_their_own_tagihan(): void
+    {
+        $saya = $this->user('anggota');
+        $lain = $this->user('anggota');
+        $this->piutang(['user_id' => $lain->user_id, 'period' => '2026-10']);
+
+        $this->actingAs($saya)->get(route('tagihan-saya.show', '2026-10'))->assertNotFound();
+    }
+
+    public function test_anggota_period_detail_shows_their_rows(): void
+    {
+        $saya = $this->user('anggota');
+        $this->piutang(['user_id' => $saya->user_id, 'amount' => 42000, 'period' => '2026-10']);
+
+        $this->actingAs($saya)->get(route('tagihan-saya.show', '2026-10'))
+            ->assertOk()
+            ->assertSee('42.000');
     }
 
     public function test_tagihan_service_rejects_negative_total(): void

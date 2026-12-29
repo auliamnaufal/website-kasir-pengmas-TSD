@@ -8,7 +8,7 @@
 @section('isi')
     <table class="info">
         <tr><td style="width: 35%">Nama anggota</td><td>: {{ $kredit->user->name }}</td></tr>
-        <tr><td>Nomor anggota</td><td>: {{ $kredit->user->nomor_anggota ?? '-' }}</td></tr>
+        <tr><td>NDP</td><td>: {{ $kredit->user->nomor_anggota ?? '-' }}</td></tr>
         <tr><td>Jabatan</td><td>: {{ $kredit->user->jabatan ?? '-' }}</td></tr>
         <tr><td>Barang</td><td>: {{ $kredit->nama_barang }}</td></tr>
         <tr><td>Tanggal kredit</td><td>: {{ $kredit->tanggal_pengajuan->format('d/m/Y') }}</td></tr>

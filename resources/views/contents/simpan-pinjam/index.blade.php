@@ -32,9 +32,11 @@
             <div class="card-body">
                 <h4 class="card-title">Simulasi Pinjaman Baru</h4>
                 <p class="card-description">
-                    Tenor {{ config('simpan_pinjam.tenor_min') }}–{{ config('simpan_pinjam.tenor_max') }} bulan,
+                    Plafon {{ $rp(config('simpan_pinjam.plafon')) }} per tahun (maksimal {{ config('simpan_pinjam.maks_pengajuan_tahunan') }} kali/tahun),
+                    tenor {{ config('simpan_pinjam.tenor_min') }}–{{ config('simpan_pinjam.tenor_max') }} bulan,
                     bunga {{ config('simpan_pinjam.bunga_persen') }}% per bulan ({{ config('simpan_pinjam.metode_bunga') }}),
                     administrasi {{ config('simpan_pinjam.administrasi_pendapatan_persen') + config('simpan_pinjam.administrasi_sukarela_persen') }}%.
+                    Pelunasan dipercepat dapat dilakukan kapan saja dengan bunga minimum {{ config('simpan_pinjam.bulan_bunga_minimum') }} bulan.
                 </p>
                 <form action="{{ route('simpan-pinjam.index') }}" method="GET">
                     <div class="form-group">
@@ -104,6 +106,7 @@
                         <tr><td>Angsuran per bulan (bulan ke-1)</td><td class="text-end">{{ $rp($jadwal->baris[0]->total) }}</td></tr>
                         <tr><td>Total bunga</td><td class="text-end">{{ $rp($jadwal->totalBunga()) }}</td></tr>
                         <tr><td>Sisa plafon (sebelum pinjaman ini)</td><td class="text-end">{{ $rp($simulasi['sisa_plafon']) }} dari {{ $rp($simulasi['plafon']) }}</td></tr>
+                        <tr><td>Sisa kuota pengajuan tahun ini</td><td class="text-end">{{ $simulasi['sisa_pengajuan'] }} dari {{ $simulasi['maks_pengajuan'] }} kali</td></tr>
                     </table>
 
                     @unless ($simulasi['alasan_penolakan'])

@@ -7,8 +7,10 @@
  */
 return [
     // Plafon pokok kredit barang per anggota dalam satu tahun kalender.
-    // Open question klien: apakah digabung dengan plafon simpan pinjam (Rp50 jt)?
-    'plafon_tahunan' => env('KREDIT_PLAFON_TAHUNAN', 5000000),
+    'plafon_tahunan' => env('KREDIT_PLAFON_TAHUNAN', 50000000),
+
+    // Maksimal pengajuan kredit (disetujui/lunas) per anggota dalam satu tahun kalender.
+    'maks_pengajuan_tahunan' => env('KREDIT_MAKS_PENGAJUAN_TAHUNAN', 2),
 
     'tenor_min' => env('KREDIT_TENOR_MIN', 10),
     'tenor_max' => env('KREDIT_TENOR_MAX', 12),

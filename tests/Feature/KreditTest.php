@@ -120,7 +120,8 @@ class KreditTest extends TestCase
         $simulasi = $this->service()->simulasi($anggota, 3600000, 12, 'bayar_sendiri', now());
         $this->assertSame(0, KreditBarang::count());
         $this->assertNull($simulasi['alasan_penolakan']);
-        $this->assertEquals(5000000, $simulasi['sisa_plafon']);
+        $this->assertEquals(50000000, $simulasi['sisa_plafon']);
+        $this->assertSame(2, $simulasi['sisa_pengajuan']);
 
         $kredit = $this->ajukan($anggota, 3600000, 12);
         $this->assertEquals($simulasi['jadwal']->totalBunga(), $kredit->angsuran->sum('bunga'));
@@ -130,7 +131,7 @@ class KreditTest extends TestCase
 
     public function test_melebihi_plafon_tahunan_ditolak_tanpa_jadwal(): void
     {
-        $kredit = $this->ajukan($this->user(), 6000000, 12);
+        $kredit = $this->ajukan($this->user(), 60000000, 12);
 
         $this->assertSame('ditolak', $kredit->status);
         $this->assertStringContainsString('plafon', $kredit->alasan_penolakan);
@@ -293,7 +294,7 @@ class KreditTest extends TestCase
         $anggota = $this->user();
         app(PinjamanService::class)->ajukan($anggota, 20000000, 24, 'bayar_sendiri', now());
 
-        $this->assertSame('disetujui', $this->ajukan($anggota, 5000000, 12)->status);
+        $this->assertSame('disetujui', $this->ajukan($anggota, 50000000, 12)->status);
     }
 
     // --- laporan -----------------------------------------------------------------
@@ -325,7 +326,7 @@ class KreditTest extends TestCase
     {
         $anggota = $this->user();
         $this->ajukan($anggota, 3000000, 12);
-        $this->ajukan($anggota, 4000000, 12); // melebihi sisa plafon -> ditolak, tidak dihitung
+        $this->ajukan($anggota, 50000000, 12); // melebihi sisa plafon -> ditolak, tidak dihitung
         app(PinjamanService::class)->ajukan($anggota, 10000000, 24, 'bayar_sendiri', now());
 
         $dari = Carbon::parse('2026-01-01');
@@ -348,7 +349,11 @@ class KreditTest extends TestCase
         ];
 
         $this->actingAs($admin)->get(route('kredit.index', $input))
-            ->assertOk()->assertSee('Hasil Simulasi')->assertSee('Ajukan Kredit');
+            ->assertOk()
+            ->assertSee('Nominal (Rp)')
+            ->assertSee('bunga minimum 10 bulan')
+            ->assertSee('Hasil Simulasi')
+            ->assertSee('Ajukan Kredit');
 
         $this->actingAs($admin)->post(route('kredit.store'), $input)->assertRedirect();
         $kredit = KreditBarang::firstOrFail();
@@ -378,7 +383,7 @@ class KreditTest extends TestCase
         $anggota = $this->user();
 
         $this->actingAs($admin)->post(route('kredit.store'), [
-            'user_id' => $anggota->user_id, 'nama_barang' => 'TV', 'pokok' => 9000000,
+            'user_id' => $anggota->user_id, 'nama_barang' => 'TV', 'pokok' => 60000000,
             'tenor' => 12, 'metode_bayar' => 'bayar_sendiri',
         ])->assertRedirect();
 

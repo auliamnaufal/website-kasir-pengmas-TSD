@@ -126,6 +126,47 @@ class LaporanTemplateTest extends TestCase
         $this->actingAs($admin)->get(route('laporan.show', ['report' => 'laba-pertokoan', 'bulan' => $bulan]))->assertOk()->assertSee('Sembako');
     }
 
+    public function test_pembelian_batch_report_lists_each_batch_unit_cost_and_restricts_kasir(): void
+    {
+        $admin = $this->admin();
+        $kasir = $this->kasir();
+        $category = Category::create(['category_name' => 'Minuman']);
+        $product = Product::create(['product_name' => 'Kopi Sachet', 'category_id' => $category->category_id, 'quantity_in_stock' => 0, 'harga_beli' => 1000, 'harga_jual' => 2000]);
+
+        $receiptA = \App\Models\StockReceipt::create(['received_at' => now(), 'supplier_name' => 'Supplier A', 'note' => 'Kulak awal']);
+        $receiptB = \App\Models\StockReceipt::create(['received_at' => now(), 'supplier_name' => 'Supplier B', 'note' => 'Harga baru']);
+
+        \App\Models\ProductBatch::create([
+            'product_id' => $product->product_id,
+            'stock_receipt_id' => $receiptA->id,
+            'qty_received' => 10,
+            'qty_remaining' => 6,
+            'unit_cost' => 1100,
+            'received_at' => now(),
+        ]);
+        \App\Models\ProductBatch::create([
+            'product_id' => $product->product_id,
+            'stock_receipt_id' => $receiptB->id,
+            'qty_received' => 5,
+            'qty_remaining' => 5,
+            'unit_cost' => 1350,
+            'received_at' => now(),
+        ]);
+
+        $bulan = now()->format('Y-m');
+        $this->actingAs($kasir)->get(route('laporan.show', ['report' => 'pembelian-batch', 'bulan' => $bulan]))->assertForbidden();
+
+        $this->actingAs($admin)->get(route('laporan.show', ['report' => 'pembelian-batch', 'bulan' => $bulan]))
+            ->assertOk()
+            ->assertSee('Detail Pembelian per Batch')
+            ->assertSee('Kopi Sachet')
+            ->assertSee('Supplier A')
+            ->assertSee('Supplier B')
+            ->assertSee('1.100')
+            ->assertSee('1.350')
+            ->assertSee('17.750');
+    }
+
     public function test_employee_billing_report_lists_daily_purchases_in_cutoff_window(): void
     {
         // Window for bulan X is 16 X-1 .. 15 X; pin to mid-window so the test is date-independent.

@@ -95,12 +95,21 @@ class AuthorizationMatrixTest extends TestCase
         $this->actingAs($kasir)->post(route('simpanan.sukarela'), [])->assertForbidden();
     }
 
-    public function test_anggota_has_no_login_page_and_cannot_reach_the_application(): void
+    public function test_anggota_only_reaches_their_own_tagihan_pages(): void
     {
         $anggota = $this->user('anggota');
 
-        foreach (['admin.dashboard', 'kasir.index', 'products.index', 'tagihan.index'] as $route) {
+        $this->actingAs($anggota)->get(route('tagihan-saya'))->assertOk();
+
+        foreach (['admin.dashboard', 'kasir.index', 'products.index', 'tagihan.index', 'laporan.index', 'karyawan.index'] as $route) {
             $this->actingAs($anggota)->get(route($route))->assertForbidden();
+        }
+    }
+
+    public function test_admin_and_kasir_are_kept_out_of_the_anggota_pages(): void
+    {
+        foreach (['admin', 'kasir'] as $role) {
+            $this->actingAs($this->user($role))->get(route('tagihan-saya'))->assertForbidden();
         }
     }
 
@@ -113,7 +122,6 @@ class AuthorizationMatrixTest extends TestCase
 
     public function test_removed_anggota_and_legacy_routes_are_gone(): void
     {
-        $this->assertFalse(Route::has('tagihan-saya'));
         $this->assertFalse(Route::has('import.karyawan'));
         $this->assertFalse(Route::has('kasir.cetakstruk'));
         $this->assertFalse(Route::has('karyawan.update-gaji-jabatan'));

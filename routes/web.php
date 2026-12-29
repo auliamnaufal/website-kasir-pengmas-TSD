@@ -21,6 +21,7 @@ use App\Http\Controllers\SimpananController;
 use App\Http\Controllers\SimpanPinjamController;
 use App\Http\Controllers\StockOpnameController;
 use App\Http\Controllers\TagihanController;
+use App\Http\Controllers\TagihanSayaController;
 use App\Models\Bagian;
 use App\Models\Piutang;
 use App\Models\User;
@@ -37,6 +38,14 @@ Route::middleware('auth')->group(function () {
 });
 
 Route::middleware(['auth', 'password.changed'])->group(function () {
+
+    // ---- Anggota: read-only view of their own tagihan ----
+    Route::middleware(['role:anggota'])->group(function () {
+        Route::get('/tagihan-saya', [TagihanSayaController::class, 'index'])->name('tagihan-saya');
+        Route::get('/tagihan-saya/{period}', [TagihanSayaController::class, 'show'])
+            ->where('period', '\d{4}-\d{2}')
+            ->name('tagihan-saya.show');
+    });
 
     // ---- Operational pages shared by Admin and Kasir ----
     Route::middleware(['role:admin,kasir'])->group(function () {

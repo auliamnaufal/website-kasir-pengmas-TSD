@@ -60,7 +60,7 @@ class ImportTest extends TestCase
         $response->assertSessionHas('import_preview');
     }
 
-    public function test_employee_import_records_anggota_without_login_credentials(): void
+    public function test_employee_import_issues_anggota_a_temporary_password(): void
     {
         $admin = $this->user('admin');
         $bagian = Bagian::create(['nama' => 'Umum', 'is_active' => true]);
@@ -75,10 +75,10 @@ class ImportTest extends TestCase
         $user = User::where('nomor_anggota', 'IMP002')->firstOrFail();
         $this->assertSame('Budi', $user->name);
         $this->assertSame('anggota', $user->role);
-        $this->assertFalse($user->must_change_password);
-        $this->assertNull($user->password);
+        $this->assertTrue($user->must_change_password);
+        $this->assertNotNull($user->password);
         $this->assertSame($bagian->id, $user->bagian_id);
-        $this->assertEmpty(session('import_passwords'));
+        $this->assertNotEmpty(session('import_passwords'));
         $this->assertDatabaseHas('import_batches', ['type' => 'anggota', 'mode' => 'simpan', 'failed_rows' => 0]);
     }
 
@@ -302,5 +302,18 @@ class ImportTest extends TestCase
         $csv = $response->streamedContent();
         $this->assertStringContainsString('IMP020', $csv);
         $this->assertStringContainsString('kata_sandi', $csv);
+    }
+
+    public function test_employee_import_accepts_ndp_header_alias(): void
+    {
+        $admin = $this->user('admin');
+        $csv = "ndp,nama,peran,bagian,jabatan,phone,email,is_active\nNDP001,Pegawai NDP,anggota,,,0812,,1\n";
+
+        $this->actingAs($admin)->post(route('import.anggota'), [
+            'mode' => 'simpan',
+            'file' => $this->upload('ndp.csv', $csv),
+        ])->assertRedirect(route('import.index'));
+
+        $this->assertDatabaseHas('users', ['nomor_anggota' => 'NDP001', 'name' => 'Pegawai NDP']);
     }
 }

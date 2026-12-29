@@ -441,6 +441,44 @@ class LaporanTemplateService
         return ['bulan' => $awal, 'categories' => $categories, 'summary' => $base];
     }
 
+    public function pembelianBatch(string $bulan): array
+    {
+        $awal = $this->bulan($bulan);
+        $akhir = $awal->copy()->endOfMonth();
+
+        $rows = ProductBatch::with(['product.category', 'receipt'])
+            ->whereBetween('received_at', [$awal, $akhir])
+            ->orderBy('received_at')
+            ->orderBy('id')
+            ->get()
+            ->map(function (ProductBatch $batch) {
+                $qty = (int) $batch->qty_received;
+                $cost = (float) $batch->unit_cost;
+
+                return [
+                    'batch' => $batch,
+                    'tanggal' => $batch->received_at,
+                    'produk' => $batch->product?->product_name ?? '-',
+                    'kategori' => $batch->product?->category?->category_name ?? 'Tanpa Kategori',
+                    'batch_id' => $batch->id,
+                    'supplier' => $batch->receipt?->supplier_name ?? '-',
+                    'kedaluwarsa' => $batch->expiry_date,
+                    'qty_beli' => $qty,
+                    'qty_sisa' => (int) $batch->qty_remaining,
+                    'harga_kulak' => $cost,
+                    'total' => round($qty * $cost, 2),
+                    'catatan' => $batch->receipt?->note ?? '-',
+                ];
+            })->values();
+
+        return [
+            'bulan' => $awal,
+            'rows' => $rows,
+            'total_qty' => (int) $rows->sum('qty_beli'),
+            'total_nilai' => round((float) $rows->sum('total'), 2),
+        ];
+    }
+
     public function labaPertokoan(string $bulan): array
     {
         $stock = $this->stockKategori($bulan);
@@ -518,7 +556,46 @@ class LaporanTemplateService
     {
         $awal = $this->bulan($bulan);
         $bagian = Bagian::with('kepala', 'induk')->findOrFail($bagianId);
-        $rows = $this->itemsKantor($awal, $awal->copy()->endOfMonth(), $bagianId);
+        $piutang = Piutang::where('bagian_id', $bagianId)
+            ->whereBetween('created_at', [$awal, $awal->copy()->endOfMonth()])
+            ->with(['bagian'])
+            ->get();
+        $prevAwal = $awal->copy()->subMonthNoOverflow()->startOfMonth();
+        $prevPiutang = Piutang::where('bagian_id', $bagianId)
+            ->whereBetween('created_at', [$prevAwal, $prevAwal->copy()->endOfMonth()])
+            ->with(['bagian'])
+            ->get();
+
+        return $this->formatTagihanKantor($awal, $bagian, $piutang, $prevPiutang);
+    }
+
+    public function tagihanKantorByPeriod(string $period, int $bagianId): array
+    {
+        $awal = $this->bulan($period);
+        $bagian = Bagian::with('kepala', 'induk')->findOrFail($bagianId);
+        $piutang = Piutang::tagihan()
+            ->where('bagian_id', $bagianId)
+            ->whereNull('user_id')
+            ->where('period', $period)
+            ->with(['bagian'])
+            ->orderBy('id')
+            ->get();
+        $prevPeriod = $awal->copy()->subMonthNoOverflow()->format('Y-m');
+        $prevPiutang = Piutang::tagihan()
+            ->where('bagian_id', $bagianId)
+            ->whereNull('user_id')
+            ->where('period', $prevPeriod)
+            ->with(['bagian'])
+            ->orderBy('id')
+            ->get();
+
+        return $this->formatTagihanKantor($awal, $bagian, $piutang, $prevPiutang, $period.' (cut-off 16–15)');
+    }
+
+    private function formatTagihanKantor(Carbon $awal, Bagian $bagian, Collection $piutang, Collection $prevPiutang, ?string $periodeLabel = null): array
+    {
+        $rows = $this->mapItemsKantor($piutang);
+        $prev = $this->mapItemsKantor($prevPiutang);
 
         $sections = [
             'fotocopy' => $rows->where('jenis', 'fotocopy')->values(),
@@ -526,15 +603,18 @@ class LaporanTemplateService
             'atk' => $rows->where('jenis', 'atk')->values(),
         ];
         $totals = collect($sections)->map(fn ($s) => round((float) $s->sum('total'), 2));
-        $prev = $this->itemsKantor($awal->copy()->subMonthNoOverflow()->startOfMonth(), $awal->copy()->subMonthNoOverflow()->endOfMonth(), $bagianId);
         $prevTotals = [
             'fotocopy' => round((float) $prev->where('jenis', 'fotocopy')->sum('total'), 2),
             'konsumsi' => round((float) $prev->where('jenis', 'konsumsi')->sum('total'), 2),
             'atk' => round((float) $prev->where('jenis', 'atk')->sum('total'), 2),
         ];
 
+        $penyesuaian = $piutang->filter(fn (Piutang $p) => $p->source_type !== 'pembelian')->values();
+        $penyesuaianTotal = round((float) $penyesuaian->sum('amount'), 2);
+
         return [
             'bulan' => $awal,
+            'periode_label' => $periodeLabel,
             'bagian' => $bagian,
             'sections' => $sections,
             'totals' => $totals,
@@ -544,10 +624,10 @@ class LaporanTemplateService
                 'konsumsi' => round($totals['konsumsi'] - $prevTotals['konsumsi'], 2),
                 'atk' => round($totals['atk'] - $prevTotals['atk'], 2),
             ],
-            'total' => round((float) $totals->sum(), 2),
-            'piutang' => Piutang::where('bagian_id', $bagianId)
-                ->whereBetween('created_at', [$awal, $awal->copy()->endOfMonth()])
-                ->sum('amount'),
+            'penyesuaian' => $penyesuaian,
+            'penyesuaian_total' => $penyesuaianTotal,
+            'total' => round((float) $totals->sum() + $penyesuaianTotal, 2),
+            'piutang' => round((float) $piutang->sum('amount'), 2),
         ];
     }
 
@@ -603,6 +683,11 @@ class LaporanTemplateService
             ->with(['bagian'])
             ->get();
 
+        return $this->mapItemsKantor($piutang);
+    }
+
+    private function mapItemsKantor(Collection $piutang): Collection
+    {
         $payments = \App\Models\Payment::with(['order.orderDetails.product.mataAnggaran', 'order.peminta'])
             ->whereIn('payment_id', $piutang->where('source_type', 'pembelian')->pluck('source_id'))
             ->get()

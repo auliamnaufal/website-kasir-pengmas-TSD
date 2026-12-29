@@ -98,9 +98,13 @@ class KreditService
         );
 
         $sisa = $this->plafon->sisa($anggota, $tanggal);
+        $maksPengajuan = $this->plafon->maksPengajuanTahunan();
+        $pengajuanTerpakai = $this->plafon->jumlahTahunIni($anggota, $tanggal);
 
         $alasan = null;
-        if ($pokok > $sisa) {
+        if ($maksPengajuan > 0 && $pengajuanTerpakai >= $maksPengajuan) {
+            $alasan = $this->plafon->alasanMelebihiFrekuensi($maksPengajuan);
+        } elseif ($pokok > $sisa) {
             $alasan = $this->plafon->alasanMelebihiPlafon($sisa);
         }
 
@@ -110,6 +114,9 @@ class KreditService
             'plafon' => $this->plafon->plafonTahunan(),
             'plafon_terpakai' => $this->plafon->terpakai($anggota, $tanggal),
             'sisa_plafon' => $sisa,
+            'maks_pengajuan' => $maksPengajuan,
+            'pengajuan_terpakai' => $pengajuanTerpakai,
+            'sisa_pengajuan' => max(0, $maksPengajuan - $pengajuanTerpakai),
             'alasan_penolakan' => $alasan,
         ];
     }

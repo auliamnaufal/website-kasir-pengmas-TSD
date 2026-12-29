@@ -48,7 +48,7 @@ class KaryawanController extends Controller
         ]);
 
         $role = $validated['role'] ?? 'anggota';
-        $temporary = $this->loginRole($role) ? Str::password(12) : null;
+        $temporary = Str::password(12);
 
         $user = User::create([
             'nomor_anggota' => $validated['nomor_anggota'],
@@ -59,20 +59,17 @@ class KaryawanController extends Controller
             'jabatan' => $validated['jabatan'] ?? null,
             'bagian_id' => $validated['bagian_id'] ?? null,
             'kelompok_penagihan' => $validated['kelompok_penagihan'] ?? 'pegawai_pdam',
-            'password' => $temporary === null ? null : Hash::make($temporary),
+            'password' => Hash::make($temporary),
             'is_active' => $request->boolean('is_active', true),
-            'must_change_password' => $temporary !== null,
+            'must_change_password' => true,
             'created_by' => $request->user()->user_id,
         ]);
 
         $audit->record('anggota.dibuat', 'users', $user->user_id, null, $this->auditPayload($user, $audit));
 
-        $redirect = redirect()->route('karyawan.index')
-            ->with('success', $temporary === null
-                ? 'Data Anggota berhasil dicatat tanpa akun login.'
-                : "Akun {$user->name} berhasil dibuat. Kata sandi sementara: {$temporary}");
-
-        return $temporary === null ? $redirect : $redirect->with('temporary_password', $temporary);
+        return redirect()->route('karyawan.index')
+            ->with('success', "Akun {$user->name} berhasil dibuat. Kata sandi sementara: {$temporary}")
+            ->with('temporary_password', $temporary);
     }
 
     public function update(Request $request, User $karyawan, AuditLogger $audit)
@@ -100,13 +97,11 @@ class KaryawanController extends Controller
             }
         }
 
-        $willLogin = $this->loginRole($validated['role']);
-        $temporary = null;
-
-        if ($willLogin && ($karyawan->password === null || ! $this->loginRole($karyawan->role))) {
-            // Promotion to a login role always issues a temporary password.
-            $temporary = Str::password(12);
-        }
+        // Promoting a member without credentials to Admin/Kasir issues a temporary
+        // password. Anggota get theirs through reset (Terbitkan Sandi).
+        $temporary = $karyawan->password === null && in_array($validated['role'], ['admin', 'kasir'], true)
+            ? Str::password(12)
+            : null;
 
         $attributes = [
             'name' => $validated['name'],
@@ -122,10 +117,6 @@ class KaryawanController extends Controller
         if ($temporary !== null) {
             $attributes['password'] = Hash::make($temporary);
             $attributes['must_change_password'] = true;
-        } elseif (! $willLogin) {
-            // Demotion to Anggota removes the login credential (history stays).
-            $attributes['password'] = null;
-            $attributes['must_change_password'] = false;
         }
 
         $karyawan->update($attributes);
@@ -159,12 +150,6 @@ class KaryawanController extends Controller
     /** Reset ke kata sandi sementara baru; ditampilkan sekali, tidak pernah disimpan mentah. */
     public function resetPassword(User $karyawan, AuditLogger $audit)
     {
-        if (! $this->loginRole($karyawan->role)) {
-            throw ValidationException::withMessages([
-                'role' => 'Anggota tanpa akses login tidak memiliki kata sandi. Ubah perannya menjadi Kasir terlebih dahulu.',
-            ]);
-        }
-
         $temporary = Str::password(12);
 
         $karyawan->update([
@@ -179,11 +164,6 @@ class KaryawanController extends Controller
         return redirect()->route('karyawan.index')
             ->with('success', "Kata sandi sementara untuk {$karyawan->name}: {$temporary}")
             ->with('temporary_password', $temporary);
-    }
-
-    private function loginRole(?string $role): bool
-    {
-        return in_array($role, User::LOGIN_ROLES, true);
     }
 
     /** @return array<string, mixed> */

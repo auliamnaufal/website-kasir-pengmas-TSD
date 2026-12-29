@@ -425,7 +425,7 @@
                 </div>
                 @endif
 
-                <input type="text" name="nomor_anggota" placeholder="Nomor Anggota" value="{{ old('nomor_anggota') }}" required autofocus>
+                <input type="text" name="nomor_anggota" placeholder="NDP (Nomor Daftar Pegawai)" value="{{ old('nomor_anggota') }}" required autofocus>
                 <input type="password" name="password" placeholder="Kata Sandi" required>
 
                 <button type="submit">Log in</button>
