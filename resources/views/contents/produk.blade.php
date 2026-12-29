@@ -245,6 +245,11 @@
                                             <input type="text" class="form-control" id="product_name{{ $product->product_id }}" name="product_name" value="{{ $product->product_name }}" required>
                                         </div>
                                         <div class="mb-3">
+                                            <label for="barcode{{ $product->product_id }}" class="form-label">Nomor Barcode (opsional)</label>
+                                            <input type="text" class="form-control" id="barcode{{ $product->product_id }}" name="barcode" value="{{ $product->barcode }}" maxlength="64" autocomplete="off">
+                                            <small class="text-muted">Klik kolom ini lalu scan barcode pada kemasan.</small>
+                                        </div>
+                                        <div class="mb-3">
                                             <label for="category_id{{ $product->product_id }}" class="form-label">Kategori</label>
                                             <select class="form-select" id="category_id{{ $product->product_id }}" name="category_id" required>
                                                 @foreach($categories as $category)
@@ -386,6 +391,11 @@
                     <div class="mb-3">
                         <label for="product_name" class="form-label">Nama Produk</label>
                         <input type="text" class="form-control" id="product_name" name="product_name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="barcode" class="form-label">Nomor Barcode (opsional)</label>
+                        <input type="text" class="form-control" id="barcode" name="barcode" maxlength="64" autocomplete="off">
+                        <small class="text-muted">Klik kolom ini lalu scan barcode pada kemasan.</small>
                     </div>
                     <div class="mb-3">
                         <label for="category_id" class="form-label">Kategori</label>
@@ -750,6 +760,13 @@
     document.addEventListener('DOMContentLoaded', function () {
 
         const productTableBody = document.getElementById('productTableBody');
+
+        // Scanner mengirim Enter setelah membaca barcode; jangan submit form produk.
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter' && event.target.matches('input[name="barcode"]')) {
+                event.preventDefault();
+            }
+        });
 
         productTableBody.addEventListener('click', function (event) {
             if (event.target.closest('.nonaktifkan-product')) {

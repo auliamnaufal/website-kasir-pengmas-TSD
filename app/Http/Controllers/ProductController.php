@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Services\AuditLogger;
 use App\Services\StockService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class ProductController extends Controller
 {
@@ -20,7 +21,8 @@ class ProductController extends Controller
         $products = Product::where('is_active', true)
             ->where(function ($query) use ($searchTerm) {
                 $query->where('product_name', 'LIKE', '%'.$searchTerm.'%')
-                    ->orWhereRaw('CAST(product_id AS CHAR) LIKE ?', ['%'.$searchTerm.'%']);
+                    ->orWhereRaw('CAST(product_id AS CHAR) LIKE ?', ['%'.$searchTerm.'%'])
+                    ->orWhere('barcode', 'LIKE', '%'.$searchTerm.'%');
             })
             ->get()
             ->map(function (Product $product) {
@@ -64,6 +66,7 @@ class ProductController extends Controller
         // Validasi data input
         $request->validate([
             'product_name' => 'required|string|max:255',
+            'barcode' => 'nullable|string|max:64|unique:products,barcode',
             'category_id' => 'required|exists:categories,category_id',
             'quantity_in_stock' => 'required|integer|min:0',
             'harga_beli' => 'required|integer|min:0',
@@ -88,7 +91,7 @@ class ProductController extends Controller
 
         // Simpan data produk (whitelist; is_active/created_by tidak dari client)
         $data = $request->only([
-            'product_name', 'category_id', 'quantity_in_stock',
+            'product_name', 'barcode', 'category_id', 'quantity_in_stock',
             'harga_beli', 'harga_jual', 'deskripsi', 'kode_perkiraan',
             'jenis_permintaan', 'mata_anggaran_id',
         ]);
@@ -113,7 +116,7 @@ class ProductController extends Controller
         }
 
         $audit->record('produk.dibuat', 'products', $product->product_id, null, $product->only([
-            'product_id', 'product_name', 'category_id', 'quantity_in_stock',
+            'product_id', 'product_name', 'barcode', 'category_id', 'quantity_in_stock',
             'harga_beli', 'harga_jual', 'deskripsi', 'kode_perkiraan',
         ]));
 
@@ -126,6 +129,7 @@ class ProductController extends Controller
         // Validasi input
         $request->validate([
             'product_name' => 'required|string|max:255',
+            'barcode' => ['nullable', 'string', 'max:64', Rule::unique('products', 'barcode')->ignore($id, 'product_id')],
             'category_id' => 'required|exists:categories,category_id',
             'harga_beli' => 'required|numeric|min:0',
             'harga_jual' => 'required|numeric|min:0',
@@ -153,7 +157,7 @@ class ProductController extends Controller
         // Whitelist kolom yang boleh diubah; stok, is_active, dan created_by
         // tidak pernah datang dari form ini.
         $data = $request->only([
-            'product_name', 'category_id', 'harga_beli', 'harga_jual', 'deskripsi', 'kode_perkiraan',
+            'product_name', 'barcode', 'category_id', 'harga_beli', 'harga_jual', 'deskripsi', 'kode_perkiraan',
             'jenis_permintaan', 'mata_anggaran_id',
         ]);
         $data['is_layanan'] = $request->boolean('is_layanan');
@@ -182,13 +186,13 @@ class ProductController extends Controller
             $data['gambar'] = $product->gambar;
         }
 
-        $before = $product->only(['product_name', 'category_id', 'quantity_in_stock', 'harga_beli', 'harga_jual', 'deskripsi', 'kode_perkiraan']);
+        $before = $product->only(['product_name', 'barcode', 'category_id', 'quantity_in_stock', 'harga_beli', 'harga_jual', 'deskripsi', 'kode_perkiraan']);
 
         // Update produk
         $product->update($data);
 
         $audit->record('produk.diubah', 'products', $product->product_id, $before, $product->only([
-            'product_name', 'category_id', 'quantity_in_stock', 'harga_beli', 'harga_jual', 'deskripsi', 'kode_perkiraan',
+            'product_name', 'barcode', 'category_id', 'quantity_in_stock', 'harga_beli', 'harga_jual', 'deskripsi', 'kode_perkiraan',
         ]));
 
         // Redirect ke halaman produk dengan pesan sukses

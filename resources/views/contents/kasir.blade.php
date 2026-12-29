@@ -496,9 +496,9 @@
         function debounceSearch() {
             clearTimeout(typingTimer); // Clear the previous timer
             typingTimer = setTimeout(() => {
-                query = searchInput.value.trim();
+                const query = searchInput.value.trim();
                 if (query.length > 0) {
-                    fetch(`{{ route('kasir.search') }}?query=${query}`)
+                    fetch(`{{ route('kasir.search') }}?query=${encodeURIComponent(query)}`)
                         .then(response => response.json())
                         .then(data => {
                             searchResults.innerHTML = ''; // Clear previous results
@@ -514,6 +514,7 @@
                                             data-service="${product.is_layanan ? 1 : 0}">
                                             <p class="mb-0"><strong>${escapeHtml(product.product_name)}</strong></p>
                                             <p class="mb-0">ID: ${product.product_id}</p>
+                                            ${product.barcode ? `<p class="mb-0">Barcode: ${escapeHtml(product.barcode)}</p>` : ''}
                                             <p class="mb-0">Harga: Rp ${product.harga_jual}</p>
                                             <p class="mb-0">${product.is_layanan ? 'Layanan' : 'Stok: ' + product.quantity_in_stock}</p>
                                         </div>`;
@@ -542,15 +543,19 @@
         // Handle Enter key explicitly
         searchInput.addEventListener('keydown', function (e) {
             if (e.key === 'Enter') {
+                clearTimeout(typingTimer); // hasil scan ditangani di sini, bukan oleh debounce
                 let query = searchInput.value.trim();
 
-                if (query.length === 9) { // Specific ID length check
-                    fetch(`{{ route('kasir.search') }}?query=${query}`)
+                // Scanner barcode mengetik nomor lalu menekan Enter. Tambahkan produk
+                // yang barcode/kodenya persis sama; bila hanya ada satu hasil, pakai itu.
+                if (query.length > 0) {
+                    fetch(`{{ route('kasir.search') }}?query=${encodeURIComponent(query)}`)
                         .then(response => response.json())
                         .then(data => {
-                            if (data.length > 0) {
-                                let product = data[0];
+                            let product = data.find(p => p.barcode === query || String(p.product_id) === query)
+                                || (data.length === 1 ? data[0] : null);
 
+                            if (product) {
                                 if (product.is_layanan || parseInt(product.quantity_in_stock) > 0) {
                                     addProductToTable(product);
                                 } else {
@@ -560,9 +565,11 @@
                                 searchInput.value = '';
                                 searchResults.innerHTML = '';
                                 searchResults.classList.remove('show');
-                            } else {
-                                alert('Produk tidak ditemukan dengan ID yang dimasukkan.');
+                                searchInput.focus(); // siap untuk scan berikutnya
+                            } else if (data.length === 0) {
+                                alert('Produk tidak ditemukan untuk barcode/kode yang dimasukkan.');
                             }
+                            // Beberapa hasil tanpa kecocokan persis: biarkan dropdown pencarian dipilih manual.
                         })
                         .catch(error => console.error('Error:', error));
                 }

@@ -26,12 +26,15 @@ class KasirController extends Controller
         // Get the search query
         $searchTerm = $request->get('query');
 
-        // Ensure that the search term is treated as a string for product_id comparison
+        // Cocokkan nama, kode barang, atau nomor barcode. Kecocokan persis
+        // (hasil scan) diurutkan lebih dulu.
         $products = Product::where('is_active', true)
             ->where(function ($query) use ($searchTerm) {
                 $query->where('product_name', 'LIKE', '%'.$searchTerm.'%')
-                    ->orWhereRaw('CAST(product_id AS CHAR) LIKE ?', ['%'.$searchTerm.'%']);
+                    ->orWhereRaw('CAST(product_id AS CHAR) LIKE ?', ['%'.$searchTerm.'%'])
+                    ->orWhere('barcode', 'LIKE', '%'.$searchTerm.'%');
             })
+            ->orderByRaw('CASE WHEN barcode = ? OR CAST(product_id AS CHAR) = ? THEN 0 ELSE 1 END', [$searchTerm, $searchTerm])
             ->get();
 
         // Return the search result as JSON
